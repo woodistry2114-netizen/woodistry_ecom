@@ -22,38 +22,62 @@ import {
 
 } from '../middleware/index.js'
 
-
-
 const router = Router()
 
-
-
 // Current categories used by the Woodistry storefront and admin form.
+
+// Current Woodistry categories used by the storefront and admin form.
 const PRODUCT_SUBCATEGORIES = Object.freeze({
-  'Dining & Serving': Object.freeze([
-    'Serving Trays',
-    'Serving Platters',
-    'Platters',
-    'Cake Stands',
-    'Tea Coasters',
-    'Cups & Mugs',
-    'Salad Bowls',
-    'Napkin Holders'
-  ]),
-  'Kitchen Essentials': Object.freeze([
+  Kitchen: Object.freeze([
     'Spice Boxes',
     'Chopping Boards',
     'Mortar & Pestle',
-    'Serving & Cooking Spoons',
+    'Cooking & Serving Spoons',
+    'Kitchen Organizers',
     'Cutlery Holders',
-    'Kitchen Organisers'
+    'Utensil Holders'
   ]),
-  'Storage & Containers': Object.freeze([
+
+  'Dining & Serving': Object.freeze([
+    'Serving Trays',
+    'Serving Platters',
+    'Serving Boards',
+    'Salad & Serving Bowls',
+    'Cake Stands',
+    'Lazy Susans',
+    'Tea Coasters',
+    'Cups & Mugs',
+    'Napkin Holders'
+  ]),
+
+  Storage: Object.freeze([
     'Dry Fruit Boxes',
-    'Bowls & Jars',
+    'Wooden Jars & Canisters',
+    'Glass Jars',
     'Refreshment Jars',
     'Casseroles',
-    'Folding & Fruit Baskets'
+    'Fruit Baskets',
+    'Storage Boxes'
+  ]),
+
+  'Home Decor': Object.freeze([
+    'Wall Shelves',
+    'Keepsake Boxes',
+    'Jewelry Boxes',
+    'Photo Frames',
+    'Wall Mirrors',
+    'Wooden Figurines',
+    'Wooden Carvings',
+    'Wall Plaques',
+    'Candle Holders'
+  ]),
+
+  Gifts: Object.freeze([
+    'Gift Sets',
+    'Kitchen Gift Sets',
+    'Host Gifts',
+    'Spice Gift Sets',
+    'Personalized Gifts'
   ])
 })
 
@@ -61,15 +85,16 @@ const WOODISTRY_CATEGORIES = Object.freeze(
   Object.keys(PRODUCT_SUBCATEGORIES)
 )
 
-// Legacy category values remain accepted for existing products, but are not
-// returned by the categories endpoint for the current Woodistry admin form.
+// Legacy category values remain accepted for existing products.
+// They are not returned by the current categories endpoint.
 const LEGACY_WOODISTRY_CATEGORIES = Object.freeze([
+  'Kitchen Essentials',
+  'Storage & Containers',
   'Living Room',
   'Sofas & Chairs',
   'Dining',
   'Bedroom',
-  'Tables',
-  'Storage'
+  'Tables'
 ])
 
 const ALL_ALLOWED_CATEGORIES = new Set([
@@ -79,15 +104,11 @@ const ALL_ALLOWED_CATEGORIES = new Set([
 
 const roundMoney = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100
 
-
-
 // ============================================================
 
 // NEWSLETTER PRODUCT ANNOUNCEMENT
 
 // ============================================================
-
-
 
 const sendNewProductAnnouncement = async product => {
 
@@ -103,8 +124,6 @@ const sendNewProductAnnouncement = async product => {
 
       .lean()
 
-
-
     if (!subscribers.length) {
 
       console.log(
@@ -117,8 +136,6 @@ const sendNewProductAnnouncement = async product => {
 
     }
 
-
-
     const productImage =
 
       Array.isArray(product.images) &&
@@ -128,8 +145,6 @@ const sendNewProductAnnouncement = async product => {
         ? product.images[0]
 
         : ''
-
-
 
     const clientUrl = (
 
@@ -141,8 +156,6 @@ const sendNewProductAnnouncement = async product => {
 
    ).replace(/\/+$/, '')
 
-
-
     const productUrl = clientUrl
 
       ? `${clientUrl}/product/${encodeURIComponent(
@@ -153,17 +166,11 @@ const sendNewProductAnnouncement = async product => {
 
       : '#'
 
-
-
     const productName =
 
       String(product.name || 'A new piece').trim()
 
-
-
     const productPrice = Number(product.price)
-
-
 
     const formattedProductPrice =
 
@@ -178,8 +185,6 @@ const sendNewProductAnnouncement = async product => {
           }).format(productPrice)
 
         : ''
-
-
 
     const imageHtml = productImage
 
@@ -208,8 +213,6 @@ const sendNewProductAnnouncement = async product => {
       `
 
       : ''
-
-
 
     const priceHtml =
 
@@ -240,8 +243,6 @@ const sendNewProductAnnouncement = async product => {
         `
 
         : ''
-
-
 
     const emailHtml = `
 
@@ -285,8 +286,6 @@ const sendNewProductAnnouncement = async product => {
 
           ${imageHtml}
 
-
-
           <div
 
             style="
@@ -321,8 +320,6 @@ const sendNewProductAnnouncement = async product => {
 
             </div>
 
-
-
             <h1
 
               style="
@@ -346,8 +343,6 @@ const sendNewProductAnnouncement = async product => {
               ${productName}
 
             </h1>
-
-
 
             <p
 
@@ -377,11 +372,7 @@ const sendNewProductAnnouncement = async product => {
 
             </p>
 
-
-
             ${priceHtml}
-
-
 
             <a
 
@@ -413,8 +404,6 @@ const sendNewProductAnnouncement = async product => {
 
             </a>
 
-
-
             <div
 
               style="
@@ -430,8 +419,6 @@ const sendNewProductAnnouncement = async product => {
               "
 
             ></div>
-
-
 
             <p
 
@@ -451,8 +438,6 @@ const sendNewProductAnnouncement = async product => {
 
               With warmth,<br />
 
-
-
               <span style="font-size:16px;">
 
                 Team WOODISTRY
@@ -462,8 +447,6 @@ const sendNewProductAnnouncement = async product => {
             </p>
 
           </div>
-
-
 
           <div
 
@@ -499,8 +482,6 @@ const sendNewProductAnnouncement = async product => {
 
     `
 
-
-
     const results = await Promise.allSettled(
 
       subscribers.map(({ email }) =>
@@ -519,21 +500,15 @@ const sendNewProductAnnouncement = async product => {
 
     )
 
-
-
     const failed = results.filter(
 
       result => result.status === 'rejected'
 
     ).length
 
-
-
     const successful =
 
       subscribers.length - failed
-
-
 
     if (failed > 0) {
 
@@ -544,8 +519,6 @@ const sendNewProductAnnouncement = async product => {
       )
 
     }
-
-
 
     console.log(
 
@@ -567,8 +540,6 @@ const sendNewProductAnnouncement = async product => {
 
 }
 
-
-
 // ============================================================
 
 // GET ALL PRODUCTS
@@ -576,8 +547,6 @@ const sendNewProductAnnouncement = async product => {
 // GET /api/products
 
 // ============================================================
-
-
 
 router.get(
 
@@ -588,8 +557,11 @@ router.get(
     const {
 
       search,
+
       category,
+
       subcategory,
+
       minPrice,
 
       maxPrice,
@@ -602,8 +574,6 @@ router.get(
 
     } = req.query
 
-
-
     const page = Math.max(
 
       1,
@@ -611,8 +581,6 @@ router.get(
       Number(req.query.page) || 1
 
     )
-
-
 
     const limit = Math.min(
 
@@ -628,25 +596,26 @@ router.get(
 
     )
 
-
-
     const filter = {
 
       isActive: true
 
     }
 
-
-
     // Category filter
 
     if (category) {
+
       filter.category = String(category).trim()
+
     }
 
     // Subcategory filter. This is combined with category when both are sent.
+
     if (subcategory) {
+
       filter.subcategory = String(subcategory).trim()
+
     }
 
     // Search
@@ -661,15 +630,11 @@ router.get(
 
     }
 
-
-
     // Price filters
 
     const min = Number(minPrice)
 
     const max = Number(maxPrice)
-
-
 
     if (
 
@@ -689,8 +654,6 @@ router.get(
 
     }
 
-
-
     if (
 
       maxPrice !== undefined &&
@@ -709,8 +672,6 @@ router.get(
 
     }
 
-
-
     // Stock filter
 
     if (inStock === 'true') {
@@ -723,8 +684,6 @@ router.get(
 
     }
 
-
-
     // Tag filter
 
     if (tag) {
@@ -736,8 +695,6 @@ router.get(
         .toLowerCase()
 
     }
-
-
 
     // Sorting
 
@@ -771,11 +728,7 @@ router.get(
 
     }
 
-
-
     const skip = (page - 1) * limit
-
-
 
     const [products, total] = await Promise.all([
 
@@ -791,13 +744,9 @@ router.get(
 
         .lean(),
 
-
-
       Product.countDocuments(filter)
 
     ])
-
-
 
     // Live review stats
 
@@ -807,11 +756,7 @@ router.get(
 
     )
 
-
-
     let reviewStats = []
-
-
 
     if (productIds.length > 0) {
 
@@ -877,8 +822,6 @@ router.get(
 
     }
 
-
-
     const reviewStatsMap = new Map(
 
       reviewStats.map(stat => [
@@ -905,8 +848,6 @@ router.get(
 
     )
 
-
-
     const productsWithReviews = products.map(
 
       product => {
@@ -916,8 +857,6 @@ router.get(
           String(product._id)
 
         )
-
-
 
         return {
 
@@ -940,8 +879,6 @@ router.get(
       }
 
     )
-
-
 
     return res.json({
 
@@ -967,8 +904,6 @@ router.get(
 
 )
 
-
-
 // ============================================================
 
 // GET WOODISTRY CATEGORIES
@@ -979,8 +914,6 @@ router.get(
 
 // ============================================================
 
-
-
 router.get(
 
   '/categories',
@@ -988,17 +921,20 @@ router.get(
   (req, res) => {
 
     return res.json({
+
       success: true,
+
       data: WOODISTRY_CATEGORIES,
+
       categories: WOODISTRY_CATEGORIES,
+
       subcategories: PRODUCT_SUBCATEGORIES
+
     })
 
   }
 
 )
-
-
 
 // ============================================================
 
@@ -1010,8 +946,6 @@ router.get(
 
 // ============================================================
 
-
-
 router.get(
 
   '/:identifier',
@@ -1022,8 +956,6 @@ router.get(
 
       String(req.params.identifier).trim()
 
-
-
     let product = await Product.findOne({
 
       slug: identifier.toLowerCase(),
@@ -1031,8 +963,6 @@ router.get(
       isActive: true
 
     }).lean()
-
-
 
     if (
 
@@ -1052,8 +982,6 @@ router.get(
 
     }
 
-
-
     if (!product) {
 
       return res.status(404).json({
@@ -1065,8 +993,6 @@ router.get(
       })
 
     }
-
-
 
     const reviewStats = await Review.aggregate([
 
@@ -1124,11 +1050,7 @@ router.get(
 
     ])
 
-
-
     const stats = reviewStats[0]
-
-
 
     const rating = stats
 
@@ -1140,21 +1062,15 @@ router.get(
 
       : Number(product.rating || 0)
 
-
-
     const reviewCount = stats
 
       ? Number(stats.reviewCount || 0)
 
       : Number(product.reviewCount || 0)
 
-
-
     product.rating = rating
 
     product.reviewCount = reviewCount
-
-
 
     return res.json({
 
@@ -1168,8 +1084,6 @@ router.get(
 
 )
 
-
-
 // ============================================================
 
 // CREATE PRODUCT
@@ -1177,8 +1091,6 @@ router.get(
 // POST /api/products
 
 // ============================================================
-
-
 
 router.post(
 
@@ -1193,47 +1105,76 @@ router.post(
   asyncHandler(async (req, res) => {
 
     const productData = {
+
       ...req.validated.body
+
     }
 
     const mrp = Number(productData.mrp)
+
     const submittedPrice = Number(productData.price)
+
     if (!Number.isFinite(mrp) || mrp < 0 || !Number.isFinite(submittedPrice) || submittedPrice < 0) {
+
       return res.status(422).json({
+
         success: false,
+
         message: 'MRP and selling price must be valid non-negative amounts'
+
       })
+
     }
 
     if (productData.discountPercent !== undefined) {
+
       const discountPercent = Number(productData.discountPercent)
+
       if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+
         return res.status(422).json({
+
           success: false,
+
           message: 'Discount must be between 0 and 100%'
+
         })
+
       }
+
       productData.discountPercent = discountPercent
+
       productData.price = roundMoney(mrp * (1 - discountPercent / 100))
+
     } else {
+
       // Older clients may send only MRP and selling price.
+
       productData.discountPercent = mrp > 0
+
         ? roundMoney(((mrp - submittedPrice) / mrp) * 100)
+
         : 0
+
       productData.price = submittedPrice
+
     }
 
     if (productData.price > mrp) {
+
       return res.status(422).json({
+
         success: false,
+
         message: 'Selling price cannot be higher than MRP'
+
       })
+
     }
 
     productData.showDiscountPercent = productData.showDiscountPercent === true
+
     productData.compareAtPrice = productData.mrp
-
-
 
     if (Array.isArray(productData.images)) {
 
@@ -1251,17 +1192,11 @@ router.post(
 
     }
 
-
-
     const product =
 
       await Product.create(productData)
 
-
-
     await sendNewProductAnnouncement(product)
-
-
 
     return res.status(201).json({
 
@@ -1277,8 +1212,6 @@ router.post(
 
 )
 
-
-
 // ============================================================
 
 // UPDATE PRODUCT
@@ -1286,8 +1219,6 @@ router.post(
 // PATCH /api/products/:id
 
 // ============================================================
-
-
 
 router.patch(
 
@@ -1319,8 +1250,6 @@ router.patch(
 
     }
 
-
-
     const product =
 
       await Product.findById(
@@ -1328,8 +1257,6 @@ router.patch(
         req.params.id
 
       )
-
-
 
     if (!product) {
 
@@ -1343,67 +1270,103 @@ router.patch(
 
     }
 
-
-
     const updateData = {
 
       ...req.body
 
     }
 
-
-
     delete updateData._id
+
     delete updateData.createdAt
+
     delete updateData.updatedAt
 
     // Category and subcategory must match the Woodistry catalogue.
+
     if (updateData.category !== undefined) {
+
       updateData.category = String(updateData.category).trim()
+
       if (!ALL_ALLOWED_CATEGORIES.has(updateData.category)) {
+
         return res.status(422).json({
+
           success: false,
+
           message: 'Please select a valid Woodistry product category'
+
         })
+
       }
+
     }
 
     const categoryFieldsChanged =
+
       updateData.category !== undefined || updateData.subcategory !== undefined
+
     const finalCategory = updateData.category ?? product.category
+
     if (updateData.subcategory !== undefined) {
+
       updateData.subcategory = String(updateData.subcategory).trim()
+
     }
+
     const finalSubcategory = updateData.subcategory ?? product.subcategory ?? ''
+
     const allowedSubcategories = PRODUCT_SUBCATEGORIES[finalCategory]
+
     if (
       categoryFieldsChanged &&
+      finalSubcategory &&
       allowedSubcategories &&
       !allowedSubcategories.includes(finalSubcategory)
     ) {
+
       return res.status(422).json({
+
         success: false,
+
         message: 'Please select a subcategory that belongs to the selected category'
+
       })
+
     }
 
     // HSN is kept as a string so leading zeroes are not lost.
+
     if (updateData.hsnCode !== undefined) {
+
       updateData.hsnCode = String(updateData.hsnCode).trim()
+
       if (!updateData.hsnCode || updateData.hsnCode.length > 20) {
+
         return res.status(422).json({
+
           success: false,
+
           message: 'HSN code is required and must not exceed 20 characters'
+
         })
+
       }
+
     }
 
     // Validate customer-facing discount visibility.
+
     if (updateData.showDiscountPercent !== undefined && typeof updateData.showDiscountPercent !== 'boolean') {
+
       return res.status(422).json({
+
         success: false,
+
         message: 'showDiscountPercent must be true or false'
+
       })
+
     }
 
     // MRP
@@ -1413,8 +1376,6 @@ router.patch(
       updateData.mrp =
 
         Number(updateData.mrp)
-
-
 
       if (
 
@@ -1434,46 +1395,59 @@ router.patch(
 
       }
 
-
-
       updateData.compareAtPrice =
 
         updateData.mrp
 
     }
 
-
-
     // Discount percentage and authoritative selling-price calculation.
+
     if (updateData.discountPercent !== undefined) {
+
       updateData.discountPercent = Number(updateData.discountPercent)
+
       if (
+
         !Number.isFinite(updateData.discountPercent) ||
+
         updateData.discountPercent < 0 ||
+
         updateData.discountPercent > 100
+
       ) {
+
         return res.status(422).json({
+
           success: false,
+
           message: 'Discount must be between 0 and 100%'
+
         })
+
       }
 
       const mrpForDiscount = updateData.mrp !== undefined
+
         ? updateData.mrp
+
         : Number(product.mrp)
+
       updateData.price = roundMoney(
+
         mrpForDiscount * (1 - updateData.discountPercent / 100)
+
       )
+
     }
 
     // Selling price
+
     if (updateData.price !== undefined) {
 
       updateData.price =
 
         Number(updateData.price)
-
-
 
       if (
 
@@ -1495,8 +1469,6 @@ router.patch(
 
     }
 
-
-
     // Price relationship
 
     const finalMrp =
@@ -1507,8 +1479,6 @@ router.patch(
 
         : product.mrp
 
-
-
     const finalPrice =
 
       updateData.price !== undefined
@@ -1516,8 +1486,6 @@ router.patch(
         ? updateData.price
 
         : product.price
-
-
 
     if (finalPrice > finalMrp) {
 
@@ -1533,8 +1501,6 @@ router.patch(
 
     }
 
-
-
     // Stock
 
     if (updateData.stock !== undefined) {
@@ -1542,8 +1508,6 @@ router.patch(
       updateData.stock =
 
         Number(updateData.stock)
-
-
 
       if (
 
@@ -1567,8 +1531,6 @@ router.patch(
 
     }
 
-
-
     // Images
 
     if (updateData.images !== undefined) {
@@ -1585,8 +1547,6 @@ router.patch(
 
       }
 
-
-
       updateData.images =
 
         updateData.images
@@ -1597,15 +1557,9 @@ router.patch(
 
     }
 
-
-
     Object.assign(product, updateData)
 
-
-
     await product.save()
-
-
 
     return res.json({
 
@@ -1621,8 +1575,6 @@ router.patch(
 
 )
 
-
-
 // ============================================================
 
 // DELETE / ARCHIVE PRODUCT
@@ -1630,8 +1582,6 @@ router.patch(
 // DELETE /api/products/:id
 
 // ============================================================
-
-
 
 router.delete(
 
@@ -1663,8 +1613,6 @@ router.delete(
 
     }
 
-
-
     const product =
 
       await Product.findByIdAndUpdate(
@@ -1685,8 +1633,6 @@ router.delete(
 
       )
 
-
-
     if (!product) {
 
       return res.status(404).json({
@@ -1698,8 +1644,6 @@ router.delete(
       })
 
     }
-
-
 
     return res.json({
 
@@ -1713,14 +1657,10 @@ router.delete(
 
 )
 
-
-
 // ============================================================
 
 // EXPORT
 
 // ============================================================
-
-
 
 export default router

@@ -68,10 +68,10 @@ export default function Admin() {
   const defaultSectionImages = {
     brandStory: '',
     spaces: {
-      'New Arrivals': '',
+      'Home Decor': '',
       'Dining & Serving': '',
-      'Kitchen Essentials': '',
-      'Storage & Containers': ''
+      'Kitchen': '',
+      'Storage': ''
     }
   }
   const [sectionImages, setSectionImages] = useState(defaultSectionImages)
@@ -85,10 +85,10 @@ export default function Admin() {
     title: '',
     slug: '',
     coverImage: '',
-    category: 'Table Styling',
+    category: 'Woodistry Journal',
     excerpt: '',
     content: '',
-    author: 'XAAJ Editorial',
+    author: 'Woodistry Editorial',
     publishDate: new Date().toISOString().slice(0, 10),
     isPublished: false
   }
@@ -105,31 +105,55 @@ export default function Admin() {
   // Product Form State
   // =========================
   // Woodistry product taxonomy used by the Add / Edit Product form.
+  // Keep product categories and subcategories in sync with the storefront navigation.
+  // Subcategory is optional. Products can be saved with only a parent category.
   const productCategoryMap = {
-    'Dining & Serving': [
-      'Serving Trays',
-      'Serving Platters',
-      'Platters',
-      'Cake Stands',
-      'Tea Coasters',
-      'Cups & Mugs',
-      'Salad Bowls',
-      'Napkin Holders'
-    ],
-    'Kitchen Essentials': [
+    Kitchen: [
       'Spice Boxes',
       'Chopping Boards',
       'Mortar & Pestle',
-      'Serving & Cooking Spoons',
+      'Cooking & Serving Spoons',
+      'Kitchen Organizers',
       'Cutlery Holders',
-      'Kitchen Organisers'
+      'Utensil Holders'
     ],
-    'Storage & Containers': [
+    'Dining & Serving': [
+      'Serving Trays',
+      'Serving Platters',
+      'Serving Boards',
+      'Salad & Serving Bowls',
+      'Cake Stands',
+      'Lazy Susans',
+      'Tea Coasters',
+      'Cups & Mugs',
+      'Napkin Holders'
+    ],
+    Storage: [
       'Dry Fruit Boxes',
-      'Bowls & Jars',
+      'Wooden Jars & Canisters',
+      'Glass Jars',
       'Refreshment Jars',
       'Casseroles',
-      'Folding & Fruit Baskets'
+      'Fruit Baskets',
+      'Storage Boxes'
+    ],
+    'Home Decor': [
+      'Wall Shelves',
+      'Keepsake Boxes',
+      'Jewelry Boxes',
+      'Photo Frames',
+      'Wall Mirrors',
+      'Wooden Figurines',
+      'Wooden Carvings',
+      'Wall Plaques',
+      'Candle Holders'
+    ],
+    Gifts: [
+      'Gift Sets',
+      'Kitchen Gift Sets',
+      'Host Gifts',
+      'Spice Gift Sets',
+      'Personalized Gifts'
     ]
   }
 
@@ -493,36 +517,10 @@ export default function Admin() {
     }
 
     return {
-      'New Arrivals': pick(
-        'New Arrivals',
-        'newArrivals',
-        'new-arrivals',
-        'new_arrivals'
-      ),
-      'Dining & Serving': pick(
-        'Dining & Serving',
-        'Dining',
-        'dining',
-        'diningAndServing',
-        'dining-and-serving',
-        'dining_serving'
-      ),
-      'Kitchen Essentials': pick(
-        'Kitchen Essentials',
-        'Kitchen',
-        'kitchen',
-        'kitchenEssentials',
-        'kitchen-essentials',
-        'kitchen_essentials'
-      ),
-      'Storage & Containers': pick(
-        'Storage & Containers',
-        'Storage',
-        'storage',
-        'storageAndContainers',
-        'storage-and-containers',
-        'storage_containers'
-      )
+      'Home Decor': pick('Home Decor', 'homeDecor', 'home-decor', 'home_decor', 'New Arrivals', 'newArrivals', 'new-arrivals', 'new_arrivals', 'newarrivals'),
+      'Dining & Serving': pick('Dining & Serving', 'Dining', 'dining', 'diningAndServing', 'dining-and-serving', 'dining_serving'),
+      'Kitchen': pick('Kitchen', 'kitchen', 'Kitchen Essentials', 'kitchenEssentials', 'kitchen-essentials', 'kitchen_essentials'),
+      'Storage': pick('Storage', 'storage', 'Storage & Containers', 'storageAndContainers', 'storage-and-containers', 'storage_containers')
     }
   }
 
@@ -640,10 +638,10 @@ export default function Admin() {
       title: blog.title || '',
       slug: blog.slug || '',
       coverImage: blog.coverImage || blog.image || '',
-      category: blog.category || 'Table Styling',
+      category: blog.category || 'Woodistry Journal',
       excerpt: blog.excerpt || '',
       content: blog.content || '',
-      author: blog.author || 'XAAJ Editorial',
+      author: blog.author || 'Woodistry Editorial',
       publishDate: blog.publishDate
         ? new Date(blog.publishDate).toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10),
@@ -1492,6 +1490,7 @@ export default function Admin() {
           }}
         >
           <div
+            className="wood-blog-head"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -1929,7 +1928,7 @@ export default function Admin() {
                 <small style={{ display: 'block', marginTop: '8px' }}>Leave blank to use the storefront fallback image.</small>
               </div>
 
-              {['New Arrivals', 'Dining & Serving', 'Kitchen Essentials', 'Storage & Containers'].map(spaceName => (
+              {['Home Decor', 'Dining & Serving', 'Kitchen', 'Storage'].map(spaceName => (
                 <div key={spaceName} style={{ border: '1px solid #e9dfd2', borderRadius: '14px', padding: '16px', minWidth: 0 }}>
                   <label htmlFor={`spaceImage-${spaceName}`} style={{ display: 'block', marginBottom: '9px' }}>{spaceName} image URL</label>
                   <input
@@ -1961,14 +1960,39 @@ export default function Admin() {
         {/* =========================
             Blog Management
         ========================== */}
-        <section data-admin-section="blog"
-          style={{
-            marginBottom: '50px',
-            padding: '28px',
-            border: '1px solid #e5e5e5',
-            borderRadius: '12px'
-          }}
-        >
+        <section className="woodistry-blog-admin" data-admin-section="blog">
+          <style>{`
+            .woodistry-blog-admin{--blog-ink:#2b241d;--blog-muted:#817568;--blog-line:#e8ded1;--blog-paper:#fffdf9;--blog-cream:#f5f0e8;margin-bottom:50px!important;padding:30px!important;border:1px solid var(--blog-line)!important;border-radius:22px!important;background:linear-gradient(145deg,#fffdf9 0%,#f8f3eb 100%)!important;box-shadow:0 14px 38px rgba(62,43,25,.055)!important}
+            .woodistry-blog-admin .wood-blog-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:26px}
+            .woodistry-blog-admin .wood-blog-head h2{margin:5px 0 7px!important;color:var(--blog-ink)!important;font-size:30px!important}
+            .woodistry-blog-admin .wood-blog-head p{max-width:620px;margin:0!important;color:var(--blog-muted)!important;font-size:13px!important}
+            .woodistry-blog-admin .wood-blog-form{padding:25px!important;margin-bottom:28px!important;border:1px solid var(--blog-line)!important;border-radius:18px!important;background:rgba(255,255,255,.78)!important}
+            .woodistry-blog-admin .wood-blog-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+            .woodistry-blog-admin .wood-blog-field{min-width:0}
+            .woodistry-blog-admin .wood-blog-field-full{grid-column:1/-1}
+            .woodistry-blog-admin .wood-blog-field label{display:block;margin-bottom:8px;color:#514438!important;font-size:12px!important;font-weight:700!important;letter-spacing:.025em}
+            .woodistry-blog-admin .wood-blog-field input:not([type=checkbox]),.woodistry-blog-admin .wood-blog-field textarea,.woodistry-blog-admin .wood-blog-field select{width:100%!important;min-width:0!important;background:#fffefa!important;border:1px solid #e2d8ca!important;border-radius:10px!important;padding:12px 14px!important;font:400 13px 'DM Sans',sans-serif!important;color:var(--blog-ink)!important}
+            .woodistry-blog-admin .wood-blog-field textarea{resize:vertical;line-height:1.7!important}
+            .woodistry-blog-admin .wood-blog-field small{display:block;margin-top:7px;color:#918477!important;font-size:11px!important;line-height:1.5}
+            .woodistry-blog-admin .wood-blog-cover-preview{display:block;width:min(100%,360px);aspect-ratio:16/9;object-fit:cover;margin-top:12px;border-radius:12px;border:1px solid var(--blog-line);background:var(--blog-cream)}
+            .woodistry-blog-admin .wood-blog-list{display:grid;gap:13px}
+            .woodistry-blog-admin .wood-blog-item{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:20px;align-items:center;padding:15px;border:1px solid var(--blog-line);border-radius:16px;background:rgba(255,255,255,.8);transition:box-shadow .2s,border-color .2s,transform .2s}
+            .woodistry-blog-admin .wood-blog-item:hover{border-color:#cdb99f;box-shadow:0 10px 25px rgba(62,43,25,.07);transform:translateY(-1px)}
+            .woodistry-blog-admin .wood-blog-thumb{width:170px;height:112px;overflow:hidden;border-radius:11px;background:#eee7dc}
+            .woodistry-blog-admin .wood-blog-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+            .woodistry-blog-admin .wood-blog-item-copy{min-width:0}
+            .woodistry-blog-admin .wood-blog-item-copy h3{margin:8px 0 6px!important;color:var(--blog-ink)!important;font-size:19px!important;line-height:1.3!important}
+            .woodistry-blog-admin .wood-blog-item-copy p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 8px!important;color:var(--blog-muted)!important;font-size:12px!important;line-height:1.6!important}
+            .woodistry-blog-admin .wood-blog-meta{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+            .woodistry-blog-admin .wood-blog-actions{display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap}
+            .woodistry-blog-admin .wood-blog-empty{padding:55px 20px;text-align:center;border:1px dashed #d8cbbb;border-radius:16px;background:rgba(255,255,255,.5)}
+            .woodistry-blog-admin .wood-blog-empty h3{margin:0 0 8px!important;font-size:23px!important}
+            .woodistry-blog-admin .wood-blog-empty p{margin:0 0 18px!important;color:var(--blog-muted)!important;font-size:13px!important}
+            .woodistry-blog-admin .wood-blog-preview{max-width:900px;margin:30px auto;background:#fffdf9;padding:clamp(20px,4vw,42px);border:1px solid var(--blog-line);border-radius:18px;box-shadow:0 25px 70px rgba(0,0,0,.18)}
+            .woodistry-blog-admin .wood-blog-preview img{width:100%;max-height:460px;object-fit:cover;border-radius:13px;margin:22px 0}
+            @media(max-width:850px){.woodistry-blog-admin .wood-blog-item{grid-template-columns:130px minmax(0,1fr)}.woodistry-blog-admin .wood-blog-thumb{width:130px;height:100px}.woodistry-blog-admin .wood-blog-actions{grid-column:1/-1;justify-content:flex-start}}
+            @media(max-width:600px){.woodistry-blog-admin{padding:18px!important;border-radius:16px!important}.woodistry-blog-admin .wood-blog-head h2{font-size:25px!important}.woodistry-blog-admin .wood-blog-form{padding:16px!important}.woodistry-blog-admin .wood-blog-form-grid{grid-template-columns:1fr;gap:14px}.woodistry-blog-admin .wood-blog-field-full{grid-column:auto}.woodistry-blog-admin .wood-blog-item{grid-template-columns:92px minmax(0,1fr);gap:12px;padding:11px}.woodistry-blog-admin .wood-blog-thumb{width:92px;height:88px}.woodistry-blog-admin .wood-blog-item-copy h3{font-size:15px!important}.woodistry-blog-admin .wood-blog-actions button{padding:8px 10px!important;font-size:11px!important}}
+          `}</style>
           <div
             style={{
               display: 'flex',
@@ -1980,10 +2004,10 @@ export default function Admin() {
             }}
           >
             <div>
-              <span className="eyebrow">Website Content</span>
-              <h2>Blog Management</h2>
+              <span className="eyebrow">THE WOODISTRY JOURNAL</span>
+              <h2>Stories & Editorial</h2>
               <p>
-                Publish stories, styling ideas and care guides for the XAAJ website.
+                Share thoughtful stories on furniture, craftsmanship, home styling and everyday living.
               </p>
             </div>
 
@@ -2008,6 +2032,7 @@ export default function Admin() {
           {showBlogForm && (
             <form
               onSubmit={handleSaveBlog}
+              className="wood-blog-form"
               style={{
                 padding: '22px',
                 marginBottom: '28px',
@@ -2042,38 +2067,39 @@ export default function Admin() {
               </div>
 
               <div
+                className="wood-blog-form-grid"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
                   gap: '16px'
                 }}
               >
-                <div>
+                <div className="wood-blog-field">
                   <label htmlFor="blog-title">Title *</label>
                   <input
                     id="blog-title"
                     name="title"
                     value={blogForm.title}
                     onChange={handleBlogTitleChange}
-                    placeholder="5 Ways to Style Your Dining Table"
+                    placeholder="How to Choose Timeless Wooden Furniture"
                     required
                   />
                 </div>
 
-                <div>
+                <div className="wood-blog-field">
                   <label htmlFor="blog-slug">Slug *</label>
                   <input
                     id="blog-slug"
                     name="slug"
                     value={blogForm.slug}
                     onChange={handleBlogChange}
-                    placeholder="5-ways-to-style-your-dining-table"
+                    placeholder="how-to-choose-timeless-wooden-furniture"
                     required
                   />
                   <small>Used in the blog URL.</small>
                 </div>
 
-                <div style={{ gridColumn: '1 / -1' }}>
+                <div className="wood-blog-field wood-blog-field-full" style={{ gridColumn: '1 / -1' }}>
                   <label htmlFor="blog-cover-image">Cover Image URL *</label>
                   <input
                     id="blog-cover-image"
@@ -2087,6 +2113,7 @@ export default function Admin() {
                     <img
                       src={blogForm.coverImage}
                       alt="Blog cover preview"
+                      className="wood-blog-cover-preview"
                       style={{
                         display: 'block',
                         width: '220px',
@@ -2102,7 +2129,7 @@ export default function Admin() {
                   </small>
                 </div>
 
-                <div>
+                <div className="wood-blog-field">
                   <label htmlFor="blog-category">Category *</label>
                   <select
                     id="blog-category"
@@ -2111,29 +2138,40 @@ export default function Admin() {
                     onChange={handleBlogChange}
                     required
                   >
-                    <option>Table Styling</option>
-                    <option>Crockery Care</option>
-                    <option>Home Decor</option>
-                    <option>Dining</option>
-                    <option>Entertaining</option>
-                    <option>Lifestyle</option>
-                    <option>XAAJ Stories</option>
+                    {![
+                      'Woodistry Journal',
+                      'Furniture & Interior Styling',
+                      'Wood Care & Maintenance',
+                      'Dining & Entertaining',
+                      'Kitchen & Organization',
+                      'Materials & Craftsmanship',
+                      'Home Living'
+                    ].includes(blogForm.category) && blogForm.category && (
+                      <option value={blogForm.category}>{blogForm.category}</option>
+                    )}
+                    <option>Woodistry Journal</option>
+                    <option>Furniture & Interior Styling</option>
+                    <option>Wood Care & Maintenance</option>
+                    <option>Dining & Entertaining</option>
+                    <option>Kitchen & Organization</option>
+                    <option>Materials & Craftsmanship</option>
+                    <option>Home Living</option>
                   </select>
                 </div>
 
-                <div>
+                <div className="wood-blog-field">
                   <label htmlFor="blog-author">Author *</label>
                   <input
                     id="blog-author"
                     name="author"
                     value={blogForm.author}
                     onChange={handleBlogChange}
-                    placeholder="XAAJ Editorial"
+                    placeholder="Woodistry Editorial"
                     required
                   />
                 </div>
 
-                <div>
+                <div className="wood-blog-field">
                   <label htmlFor="blog-date">Publish Date *</label>
                   <input
                     id="blog-date"
@@ -2165,14 +2203,14 @@ export default function Admin() {
                   </label>
                 </div>
 
-                <div style={{ gridColumn: '1 / -1' }}>
+                <div className="wood-blog-field wood-blog-field-full" style={{ gridColumn: '1 / -1' }}>
                   <label htmlFor="blog-excerpt">Short Excerpt *</label>
                   <textarea
                     id="blog-excerpt"
                     name="excerpt"
                     value={blogForm.excerpt}
                     onChange={handleBlogChange}
-                    placeholder="A short introduction that appears on the blog card..."
+                    placeholder="A concise introduction to your furniture, styling or craftsmanship story..."
                     rows={3}
                     maxLength={320}
                     required
@@ -2180,7 +2218,7 @@ export default function Admin() {
                   <small>Keep this concise for the homepage card.</small>
                 </div>
 
-                <div style={{ gridColumn: '1 / -1' }}>
+                <div className="wood-blog-field wood-blog-field-full" style={{ gridColumn: '1 / -1' }}>
                   <label htmlFor="blog-content">Full Article / Content *</label>
                   <textarea
                     id="blog-content"
@@ -2240,6 +2278,7 @@ export default function Admin() {
             <p>Loading blogs...</p>
           ) : blogs.length === 0 ? (
             <div
+              className="wood-blog-empty"
               style={{
                 padding: '40px 20px',
                 textAlign: 'center',
@@ -2258,13 +2297,14 @@ export default function Admin() {
               </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gap: '14px' }}>
+            <div className="wood-blog-list" style={{ display: 'grid', gap: '14px' }}>
               {blogs.map(blog => {
                 const published = Boolean(blog.isPublished ?? blog.published)
 
                 return (
                   <article
                     key={blog._id}
+                    className="wood-blog-item"
                     style={{
                       display: 'grid',
                       gridTemplateColumns: '150px 1fr auto',
@@ -2276,6 +2316,7 @@ export default function Admin() {
                     }}
                   >
                     <div
+                      className="wood-blog-thumb"
                       style={{
                         width: '150px',
                         height: '100px',
@@ -2308,8 +2349,9 @@ export default function Admin() {
                       )}
                     </div>
 
-                    <div>
+                    <div className="wood-blog-item-copy">
                       <div
+                        className="wood-blog-meta"
                         style={{
                           display: 'flex',
                           gap: '10px',
@@ -2319,7 +2361,7 @@ export default function Admin() {
                         }}
                       >
                         <span className="eyebrow">
-                          {blog.category || 'XAAJ Stories'}
+                          {blog.category || 'Woodistry Journal'}
                         </span>
                         <span
                           style={{
@@ -2344,11 +2386,12 @@ export default function Admin() {
                       </p>
 
                       <small>
-                        By {blog.author || 'XAAJ Editorial'} · {formatBlogDate(blog.publishDate)}
+                        By {blog.author || 'Woodistry Editorial'} · {formatBlogDate(blog.publishDate)}
                       </small>
                     </div>
 
                     <div
+                      className="wood-blog-actions"
                       style={{
                         display: 'flex',
                         gap: '8px',
@@ -2402,6 +2445,7 @@ export default function Admin() {
               onClick={() => setPreviewBlog(null)}
             >
               <article
+                className="wood-blog-preview"
                 style={{
                   maxWidth: '900px',
                   margin: '30px auto',
@@ -2422,13 +2466,13 @@ export default function Admin() {
                 >
                   <div>
                     <span className="eyebrow">
-                      {previewBlog.category || 'XAAJ Stories'}
+                      {previewBlog.category || 'Woodistry Journal'}
                     </span>
                     <h2 style={{ margin: '7px 0' }}>
                       {previewBlog.title}
                     </h2>
                     <small>
-                      By {previewBlog.author || 'XAAJ Editorial'} · {formatBlogDate(previewBlog.publishDate)}
+                      By {previewBlog.author || 'Woodistry Editorial'} · {formatBlogDate(previewBlog.publishDate)}
                     </small>
                   </div>
                   <button
@@ -2655,7 +2699,7 @@ export default function Admin() {
                         {form.subcategory && !(productCategoryMap[form.category] || []).includes(form.subcategory) && <option value={form.subcategory}>{form.subcategory}</option>}
                       </select>
                     </div>
-                    <p className="woodistry-subcategory-note">{form.category ? `Choose a subcategory within ${form.category}.` : 'Choose a category first to see available subcategories.'}</p>
+                    <p className="woodistry-subcategory-note">{form.category ? `Choose a subcategory within ${form.category}, or leave it blank.` : 'Choose a category first to see available subcategories.'}</p>
                   </div>
                   <div className="woodistry-field woodistry-form-span-2">
                     <label htmlFor="product-hsn-code">HSN code *</label>

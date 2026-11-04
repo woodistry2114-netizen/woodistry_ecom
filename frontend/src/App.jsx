@@ -16,6 +16,8 @@ import {
   ArrowRight,
   ChevronDown,
   Heart,
+  HandHeart,
+  PackageCheck,
   Menu,
   Search,
   ShoppingBag,
@@ -30,6 +32,7 @@ import {
 
   // Trust / Service section icons
   Gem,
+  TreeDeciduous,
   Truck,
   Package,
   ShieldCheck
@@ -39,6 +42,16 @@ import {
 import { FaInstagram, FaWhatsapp } from 'react-icons/fa'
 
 import './styles.css'
+
+
+// Image loading stability: reserve layout space and avoid synchronous image decoding.
+const imageLoadingStyles = `
+  img { max-width: 100%; }
+  .woodistry-image-shell { display: block; position: relative; overflow: hidden; }
+  .woodistry-image-content { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .woodistry-image-content:not(.is-visible) { opacity: 0; }
+`
+
 
 // API
 import { apiRequest, productService, orderService, reviewService, cmsService, newsletterService, contactService } from './services/api'
@@ -112,10 +125,10 @@ const woodistrySampleProducts = [
 // Homepage cards: original editorial image style, with safe alternate assets if any URL is missing.
 const woodistrySpaces = [
   {
-    key: 'new-arrivals',
-    name: 'New Arrivals',
-    query: 'new-arrivals',
-    href: '/shop?filter=new',
+    key: 'home-decor',
+    name: 'Home Decor',
+    query: 'home-decor',
+    href: '/shop?category=Home%20Decor',
     image: '/woodistry-images/space-living-room.png',
     fallbackImages: [
       '/woodistry-images/hero-living.png',
@@ -136,10 +149,10 @@ const woodistrySpaces = [
     ]
   },
   {
-    key: 'kitchen-essentials',
-    name: 'Kitchen Essentials',
-    query: 'kitchen-essentials',
-    href: '/shop?category=Kitchen%20Essentials',
+    key: 'kitchen',
+    name: 'Kitchen',
+    query: 'kitchen',
+    href: '/shop?category=Kitchen',
     image: '/woodistry-images/hero-dining.png',
     fallbackImages: [
       '/woodistry-images/space-dining.png',
@@ -148,10 +161,10 @@ const woodistrySpaces = [
     ]
   },
   {
-    key: 'storage-containers',
-    name: 'Storage & Containers',
-    query: 'storage-containers',
-    href: '/shop?category=Storage%20%26%20Containers',
+    key: 'storage',
+    name: 'Storage',
+    query: 'storage',
+    href: '/shop?category=Storage',
     image: '/woodistry-images/space-storage.png',
     fallbackImages: [
       '/woodistry-images/space-living-room.png',
@@ -201,7 +214,8 @@ const normalizeSpaceImageMap = spaces => {
 
   // Every legacy/backend key is mapped to the exact keys used by homepage cards.
   const aliases = {
-    'New Arrivals': [
+    'Home Decor': [
+      'Home Decor', 'homeDecor', 'home-decor', 'home_decor', 'homedecor',
       'New Arrivals', 'newArrivals', 'new-arrivals', 'new_arrivals', 'newarrivals'
     ],
     'Dining & Serving': [
@@ -287,24 +301,41 @@ function WoodistryImage({ src, fallbackSrcs = [], alt = '', className = '', imag
     .map(normalizeImageSource)
     .filter(Boolean)))
   const sourceSignature = candidates.join('||')
-  const [sourceIndex, setSourceIndex] = useState(0)
-  const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
+
+  // Keep state tied to the exact source list. When CMS data changes, render
+  // immediately from the new source instead of waiting for a useEffect reset.
+  const [imageState, setImageState] = useState({
+    signature: sourceSignature,
+    index: 0,
+    loaded: false,
+    failed: false
+  })
+  const stateIsCurrent = imageState.signature === sourceSignature
+  const sourceIndex = stateIsCurrent ? imageState.index : 0
+  const loaded = stateIsCurrent && imageState.loaded
+  const failed = stateIsCurrent && imageState.failed
   const currentSrc = candidates[sourceIndex] || ''
 
-  useEffect(() => {
-    setSourceIndex(0)
-    setLoaded(false)
-    setFailed(false)
-  }, [sourceSignature])
-
   const handleImageError = () => {
-    setLoaded(false)
-    if (sourceIndex < candidates.length - 1) {
-      setSourceIndex(index => index + 1)
-    } else {
-      setFailed(true)
-    }
+    setImageState(previous => {
+      const current = previous.signature === sourceSignature
+        ? previous
+        : { signature: sourceSignature, index: 0, loaded: false, failed: false }
+
+      if (current.index < candidates.length - 1) {
+        return { ...current, index: current.index + 1, loaded: false }
+      }
+      return { ...current, loaded: false, failed: true }
+    })
+  }
+
+  const handleImageLoad = () => {
+    setImageState({
+      signature: sourceSignature,
+      index: sourceIndex,
+      loaded: true,
+      failed: false
+    })
   }
 
   return (
@@ -319,11 +350,13 @@ function WoodistryImage({ src, fallbackSrcs = [], alt = '', className = '', imag
       )}
       {currentSrc && !failed && (
         <img
-          key={currentSrc}
+          key={`${sourceSignature}:${sourceIndex}`}
           src={currentSrc}
           alt={alt}
           loading={loading}
-          onLoad={() => { setLoaded(true); setFailed(false) }}
+          decoding="async"
+          fetchPriority={loading === 'eager' ? 'high' : 'low'}
+          onLoad={handleImageLoad}
           onError={handleImageError}
           className={`woodistry-image-content${loaded ? ' is-visible' : ''} ${imageClassName}`.trim()}
         />
@@ -388,9 +421,16 @@ function MegaMenuImage({ src, fallbackSrc, alt }) {
       className="wood-mega-feature-image"
       src={imageSrc || fallbackSrc}
       alt={alt || ''}
-      loading="eager"
-      onError={() => {
-        if (fallbackSrc && imageSrc !== fallbackSrc) setImageSrc(fallbackSrc)
+      loading="lazy"
+      decoding="async"
+      fetchPriority="low"
+      onError={event => {
+        if (fallbackSrc && imageSrc !== fallbackSrc) {
+          setImageSrc(fallbackSrc)
+          return
+        }
+        // Keep the editorial card clean if both the product and fallback image fail.
+        event.currentTarget.style.display = 'none'
       }}
     />
   )
@@ -404,9 +444,20 @@ function Header() {
   const [announcementText, setAnnouncementText] = useState('Complimentary delivery on orders over $1,500')
   const [announcementEnabled, setAnnouncementEnabled] = useState(true)
   const [menuProducts, setMenuProducts] = useState([])
+  const [cartAddedPulse, setCartAddedPulse] = useState(false)
   const { user } = useAuth()
-  const { count, products: storeProducts = [] } = useStore()
+  const { count, wish = [], products: storeProducts = [] } = useStore()
+  const wishlistCount = Array.isArray(wish) ? wish.length : 0
   const navigate = useNavigate()
+
+  useEffect(() => {
+    const handleCartAdded = () => {
+      setCartAddedPulse(true)
+      window.setTimeout(() => setCartAddedPulse(false), 650)
+    }
+    window.addEventListener('xaaj:cart-added', handleCartAdded)
+    return () => window.removeEventListener('xaaj:cart-added', handleCartAdded)
+  }, [])
 
   const navigation = [
     {
@@ -414,9 +465,24 @@ function Header() {
       label: 'Shop',
       to: '/shop',
       children: [
-        { label: 'All Products', value: '', to: '/shop' },
+        { label: 'All Products', to: '/shop' },
         { label: 'New Arrivals', to: '/shop?filter=new' },
-        { label: 'Best Sellers', to: '/shop?filter=best-selling' }
+        { label: 'Best Sellers', to: '/shop?filter=best-selling' },
+        { label: 'Featured Collections', to: '/shop?filter=featured' }
+      ]
+    },
+    {
+      key: 'kitchen',
+      label: 'Kitchen',
+      to: '/shop?category=Kitchen',
+      children: [
+        { label: 'Spice Boxes', value: 'Spice Boxes' },
+        { label: 'Chopping Boards', value: 'Chopping Boards' },
+        { label: 'Mortar & Pestle', value: 'Mortar & Pestle' },
+        { label: 'Cooking & Serving Spoons', value: 'Cooking & Serving Spoons' },
+        { label: 'Kitchen Organizers', value: 'Kitchen Organizers' },
+        { label: 'Cutlery Holders', value: 'Cutlery Holders' },
+        { label: 'Utensil Holders', value: 'Utensil Holders' }
       ]
     },
     {
@@ -426,40 +492,68 @@ function Header() {
       children: [
         { label: 'Serving Trays', value: 'Serving Trays' },
         { label: 'Serving Platters', value: 'Serving Platters' },
-        { label: 'Platters', value: 'Platters' },
+        { label: 'Serving Boards', value: 'Serving Boards' },
+        { label: 'Salad & Serving Bowls', value: 'Salad & Serving Bowls' },
         { label: 'Cake Stands', value: 'Cake Stands' },
+        { label: 'Lazy Susans', value: 'Lazy Susans' },
         { label: 'Tea Coasters', value: 'Tea Coasters' },
         { label: 'Cups & Mugs', value: 'Cups & Mugs' },
-        { label: 'Salad Bowls', value: 'Salad Bowls' },
         { label: 'Napkin Holders', value: 'Napkin Holders' }
       ]
     },
     {
-      key: 'kitchen-essentials',
-      label: 'Kitchen Essentials',
-      to: '/shop?category=Kitchen%20Essentials',
+      key: 'storage',
+      label: 'Storage',
+      to: '/shop?category=Storage',
       children: [
-        { label: 'Spice Boxes', value: 'Spice Boxes' },
-        { label: 'Chopping Boards', value: 'Chopping Boards' },
-        { label: 'Mortar & Pestle', value: 'Mortar & Pestle' },
-        { label: 'Serving & Cooking Spoons', value: 'Serving & Cooking Spoons' },
-        { label: 'Cutlery Holders', value: 'Cutlery Holders' },
-        { label: 'Kitchen Organisers', value: 'Kitchen Organisers' }
+        { label: 'Dry Fruit Boxes', value: 'Dry Fruit Boxes' },
+        { label: 'Wooden Jars & Canisters', value: 'Wooden Jars & Canisters' },
+        { label: 'Glass Jars', value: 'Glass Jars' },
+        { label: 'Refreshment Jars', value: 'Refreshment Jars' },
+        { label: 'Casseroles', value: 'Casseroles' },
+        { label: 'Fruit Baskets', value: 'Fruit Baskets' },
+        { label: 'Storage Boxes', value: 'Storage Boxes' }
       ]
     },
     {
-      key: 'storage-containers',
-      label: 'Storage & Containers',
-      to: '/shop?category=Storage%20%26%20Containers',
+      key: 'home-decor',
+      label: 'Home Decor',
+      to: '/shop?category=Home%20Decor',
       children: [
-        { label: 'Dry Fruit Boxes', value: 'Dry Fruit Boxes' },
-        { label: 'Bowls & Jars', value: 'Bowls & Jars' },
-        { label: 'Refreshment Jars', value: 'Refreshment Jars' },
-        { label: 'Casseroles', value: 'Casseroles' },
-        { label: 'Folding & Fruit Baskets', value: 'Folding & Fruit Baskets' }
+        { label: 'Wall Shelves', value: 'Wall Shelves' },
+        { label: 'Keepsake Boxes', value: 'Keepsake Boxes' },
+        { label: 'Jewelry Boxes', value: 'Jewelry Boxes' },
+        { label: 'Photo Frames', value: 'Photo Frames' },
+        { label: 'Wall Mirrors', value: 'Wall Mirrors' },
+        { label: 'Wooden Figurines', value: 'Wooden Figurines' },
+        { label: 'Wooden Carvings', value: 'Wooden Carvings' },
+        { label: 'Wall Plaques', value: 'Wall Plaques' },
+        { label: 'Candle Holders', value: 'Candle Holders' }
       ]
     },
-    { key: 'our-story', label: 'Our Story', to: '/about' }
+    {
+      key: 'gifts',
+      label: 'Gifts',
+      to: '/shop?category=Gifts',
+      children: [
+        { label: 'Gift Sets', value: 'Gift Sets' },
+        { label: 'Kitchen Gift Sets', value: 'Kitchen Gift Sets' },
+        { label: 'Host Gifts', value: 'Host Gifts' },
+        { label: 'Spice Gift Sets', value: 'Spice Gift Sets' },
+        { label: 'Personalized Gifts', value: 'Personalized Gifts' }
+      ]
+    },
+    {
+      key: 'our-story',
+      label: 'Our Story',
+      to: '/about',
+      children: [
+        { label: 'About Woodistry', to: '/about' },
+        { label: 'Our Craftsmanship', to: '/about#craftsmanship' },
+        { label: 'Materials & Quality', to: '/about#materials-quality' },
+        { label: 'Contact Us', to: '/contact' }
+      ]
+    }
   ]
 
   useEffect(() => {
@@ -536,25 +630,42 @@ function Header() {
   return (
     <>
       <style>{`
+        .wood-header-actions button{position:relative}
+        .wood-header-actions .wood-wishlist-action b,.wood-header-actions .wood-bag b{position:absolute;top:-7px;right:-8px;min-width:17px;height:17px;padding:0 4px;display:grid;place-items:center;border-radius:999px;background:#292823;color:#fff;font:600 9px/1 Arial,sans-serif}
+        .wood-header-actions .wood-wishlist-action b{background:#806344}
+        .wood-header-actions .wood-bag.is-cart-added{animation:wood-cart-bump .55s ease}
+        .wood-header-actions .wood-bag.is-cart-added svg{color:#806344}
+        @keyframes wood-cart-bump{0%,100%{transform:scale(1)}35%{transform:scale(1.18)}65%{transform:scale(.94)}}
+        @media(prefers-reduced-motion:reduce){.wood-header-actions .wood-bag.is-cart-added{animation:none}}
+        .wood-header-actions .wood-bag.is-cart-added{box-shadow:0 0 0 5px rgba(128,99,68,.12)}
         .wood-nav-item{position:relative;display:flex;align-items:center;gap:3px;height:100%;white-space:nowrap}
         .wood-nav-item>a{height:100%;display:flex;align-items:center;text-decoration:none;color:var(--wood-ink);font-size:12px;transition:opacity .2s}
         .wood-nav-item>a:hover{opacity:.58}
         .wood-nav-trigger{display:inline-flex;align-items:center;justify-content:center;padding:3px;border:0;background:transparent;color:inherit;cursor:pointer}
         .wood-nav-trigger svg{transition:transform .2s ease}
         .wood-nav-item.is-expanded .wood-nav-trigger svg{transform:rotate(180deg)}
-        .wood-category-mega{grid-template-columns:minmax(200px,.9fr) minmax(220px,1fr) minmax(220px,1fr);align-items:stretch;gap:30px;padding:34px 8.5% 32px;max-height:min(72vh,620px);overflow-y:auto}
-        .wood-mega-heading{margin:0 0 5px;font:400 27px/1.1 var(--wood-serif);letter-spacing:-.025em;color:var(--wood-ink)}
-        .wood-category-mega .wood-mega-links{gap:12px;min-width:0}
-        .wood-category-mega .wood-mega-links>a{font-size:12px;letter-spacing:.01em;text-transform:none;line-height:1.4;white-space:normal}
-        .wood-category-mega .wood-mega-links>a:hover{opacity:.58}
-        .wood-category-mega .wood-mega-feature{grid-template-columns:1fr;grid-template-rows:minmax(125px,1fr) auto;align-content:start;gap:12px}
-        .wood-category-mega .wood-mega-feature img{height:clamp(130px,12vw,190px);background:#e6dfd3}
-        .wood-category-mega .wood-mega-feature span{gap:7px}
-        .wood-category-mega .wood-mega-feature small{font-size:9px;letter-spacing:.17em;text-transform:uppercase;color:#756e62}
-        .wood-category-mega .wood-mega-feature strong{font-size:21px;line-height:1.15}
-        .wood-category-mega .wood-mega-close{top:13px;right:5.8%}
+        .wood-category-mega{grid-template-columns:minmax(245px,.82fr) minmax(250px,1fr) minmax(250px,1fr);align-items:stretch;gap:clamp(18px,2.1vw,34px);padding:38px 8.2% 40px;max-height:min(78vh,690px);overflow-y:auto;background:linear-gradient(115deg,#fbf9f5 0%,#f5f0e8 100%);border-top:1px solid #e7dfd4;box-shadow:0 24px 55px rgba(37,29,20,.14)}
+        .wood-category-mega .wood-mega-links{gap:0;min-width:0;padding:5px 14px 4px 0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;column-gap:22px;align-content:start}
+        .wood-category-mega .wood-kicker{grid-column:1/-1;margin:0 0 14px;font-size:9px;letter-spacing:.24em;color:#947858}
+        .wood-mega-heading{grid-column:1/-1;margin:0 0 23px;font:400 clamp(27px,2.3vw,36px)/1.08 var(--wood-serif);letter-spacing:-.04em;color:var(--wood-ink);max-width:310px}
+        .wood-category-mega .wood-mega-links>a{position:relative;display:flex;align-items:center;min-height:38px;padding:8px 17px 8px 0;border-bottom:1px solid rgba(113,98,79,.16);font:400 12px/1.35 var(--wood-sans);letter-spacing:.005em;text-transform:none;white-space:normal;color:#4d473e;transition:color .2s ease,padding .2s ease}
+        .wood-category-mega .wood-mega-links>a:after{content:'↗';position:absolute;right:1px;top:50%;transform:translateY(-50%);font-size:11px;color:#a38a6d;opacity:0;transition:opacity .2s ease}
+        .wood-category-mega .wood-mega-links>a:hover{color:#9a6944;padding-left:3px;opacity:1}
+        .wood-category-mega .wood-mega-links>a:hover:after{opacity:1}
+        .wood-category-mega .wood-mega-feature{position:relative;display:block;min-height:265px;overflow:hidden;background:linear-gradient(145deg,#d8c6ad,#8d6948);text-decoration:none;color:#fff;isolation:isolate}
+        .wood-category-mega .wood-mega-feature:after{content:'';position:absolute;inset:28% 0 0;z-index:0;background:linear-gradient(180deg,rgba(22,17,12,0) 0%,rgba(22,17,12,.76) 100%);pointer-events:none}
+        .wood-category-mega .wood-mega-feature img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+        .wood-category-mega .wood-mega-feature:hover img{transform:scale(1.045)}
+        .wood-category-mega .wood-mega-feature span{position:absolute;z-index:1;left:21px;right:18px;bottom:21px;display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+        .wood-category-mega .wood-mega-feature small{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.78)}
+        .wood-category-mega .wood-mega-feature strong{font:400 clamp(20px,1.8vw,27px)/1.12 var(--wood-serif);letter-spacing:-.025em;color:#fff;max-width:290px}
+        .wood-category-mega .wood-mega-feature em{display:inline-flex;align-items:center;gap:10px;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,.65);font:500 10px/1.4 var(--wood-sans);font-style:normal;color:#fff}
+        .wood-category-mega .wood-mega-close{top:15px;right:5.8%;width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(90,76,59,.2);border-radius:50%;background:rgba(255,255,255,.55);color:#4a4035;transition:background .2s,transform .2s}
+        .wood-category-mega .wood-mega-close:hover{background:#fff;transform:rotate(90deg)}
+        .wood-category-mega a:focus-visible,.wood-category-mega button:focus-visible{outline:2px solid #9b7653;outline-offset:3px}
+        @media(prefers-reduced-motion:reduce){.wood-category-mega *{transition:none!important}}
         .wood-mobile-submenu{display:none}
-        @media(max-width:1100px) and (min-width:781px){.wood-nav{gap:clamp(9px,1vw,15px)}.wood-nav-item>a{font-size:11px}.wood-wordmark{width:clamp(130px,14vw,180px)}.wood-header-actions{gap:12px}.wood-category-mega{padding-left:5.8%;padding-right:5.8%;gap:20px}}
+        @media(max-width:1100px) and (min-width:781px){.wood-nav{gap:clamp(9px,1vw,15px)}.wood-nav-item>a{font-size:11px}.wood-wordmark{width:clamp(130px,14vw,180px)}.wood-header-actions{gap:12px}.wood-category-mega{padding-left:4.5%;padding-right:4.5%;gap:16px;grid-template-columns:minmax(205px,.82fr) minmax(190px,1fr) minmax(190px,1fr)}.wood-category-mega .wood-mega-links{column-gap:13px}.wood-category-mega .wood-mega-feature{min-height:230px}.wood-category-mega .wood-mega-feature span{left:15px;right:14px;bottom:16px}}
         @media(max-width:780px){
           .wood-nav-item{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:0;width:100%;height:auto;white-space:normal}
           .wood-nav-item>a{min-height:47px;width:100%;border-bottom:1px solid #e9e3da;justify-content:flex-start;font-size:13px}
@@ -577,6 +688,9 @@ function Header() {
           <img
             src={logoUrl}
             alt="WOODISTRY"
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
             onError={(event) => {
               event.currentTarget.style.display = 'none'
               const fallback = event.currentTarget.nextElementSibling
@@ -630,8 +744,18 @@ function Header() {
         <div className="wood-header-actions">
           <button className="wood-action-search" onClick={() => setSearch(!search)} aria-label="Search"><Search size={20}/><span>Search</span></button>
           <button onClick={() => navigate(user?.role === 'admin' ? '/admin' : '/account')} aria-label="Account"><UserRound size={21}/></button>
-          <button onClick={() => navigate('/wishlist')} aria-label="Wishlist"><Heart size={22}/></button>
-          <button className="wood-bag" onClick={() => navigate('/cart')} aria-label="Shopping bag"><ShoppingBag size={22}/><b>{count || 0}</b></button>
+          <button className="wood-wishlist-action" onClick={() => navigate('/wishlist')} aria-label={`Wishlist, ${wishlistCount} saved ${wishlistCount === 1 ? 'item' : 'items'}`}>
+            <Heart size={22}/>
+            {wishlistCount > 0 && <b aria-live="polite">{wishlistCount}</b>}
+          </button>
+          <button
+            className={`wood-bag${cartAddedPulse ? ' is-cart-added' : ''}`}
+            data-xaaj-cart-target="true"
+            onClick={() => navigate('/cart')}
+            aria-label={`Shopping bag, ${count || 0} items`}
+          >
+            <ShoppingBag size={22}/><b aria-live="polite">{count || 0}</b>
+          </button>
         </div>
         {activeMenuItem && (
           <div className="wood-mega-menu wood-category-mega" onMouseEnter={() => setActiveMenuKey(activeMenuItem.key)}>
@@ -790,6 +914,7 @@ function ProductCard({
 
   const [wishlistPulse, setWishlistPulse] = useState(false)
   const [cartPulse, setCartPulse] = useState(false)
+  const [showSecondaryImage, setShowSecondaryImage] = useState(false)
 
   // Always prefer the normalized id, with _id as a safe fallback.
   const productId = product.id || product._id
@@ -800,13 +925,13 @@ function ProductCard({
     cardMrp > cardPrice &&
     cardMrp > 0
 
-  const liked = wish.includes(productId)
+  const liked = Array.isArray(wish) && wish.some(id => String(id) === String(productId))
 
   // Second product image for hover.
-  const secondaryImage =
-    product.images?.[1] ||
-    product.image ||
-    ''
+  const secondaryImage = normalizeImageSource(
+    product.images?.[1] || product.image || product.imageUrl || ''
+  )
+  const primaryImage = productImageSource(product)
 
   // ----------------------------------------------------------
   // Wishlist
@@ -929,7 +1054,7 @@ function ProductCard({
           PRODUCT IMAGE
           ====================================================== */}
 
-      <div className="product-image">
+      <div className="product-image" onMouseEnter={() => setShowSecondaryImage(true)} onFocus={() => setShowSecondaryImage(true)}>
 
         <Link
           to={`/product/${product.slug}`}
@@ -940,19 +1065,23 @@ function ProductCard({
           {/* Original image */}
           <img
             className="product-image-primary"
-            src={product.image}
+            src={primaryImage}
             alt={product.name}
             loading="lazy"
+            decoding="async"
+            fetchPriority="low" 
           />
 
           {/* Second image appears smoothly on hover */}
-          {secondaryImage && (
+          {secondaryImage && showSecondaryImage && (
             <img
               className="product-image-secondary"
               src={secondaryImage}
               alt=""
               aria-hidden="true"
               loading="lazy"
+              decoding="async"
+              fetchPriority="low"
             />
           )}
 
@@ -1106,8 +1235,8 @@ function ProductCard({
 function WoodistryBestSellerCard({ product }) {
   const { wish, toggleWish } = useStore()
   const productId = product.id || product._id
-  const liked = wish.includes(productId)
-  const image = product.image || product.images?.[0] || ''
+  const liked = Array.isArray(wish) && wish.some(id => String(id) === String(productId))
+  const image = productImageSource(product)
   const price = Number(product.price || 0)
   const mrp = Number(product.mrp ?? product.old ?? product.compareAtPrice ?? 0)
   const showDiscount =
@@ -1120,7 +1249,7 @@ function WoodistryBestSellerCard({ product }) {
     <article className="wood-home-product">
       <div className="wood-home-product-image">
         <Link to={`/product/${product.slug}`} className="wood-home-product-image-link" aria-label={`View ${product.name}`}>
-          <img className="wood-home-product-image-primary" src={image} alt={product.name} loading="lazy" />
+          <img className="wood-home-product-image-primary" src={image} alt={product.name} loading="lazy" decoding="async" fetchPriority="low" />
           <span className="wood-home-product-quick">Quick view <ArrowRight size={14} /></span>
         </Link>
         <button type="button" className={`wood-home-product-heart${liked ? ' liked' : ''}`}
@@ -1242,14 +1371,14 @@ function Home() {
           : []
         const normalizedSlides = enabledSlides.map((slide, index) => {
           const fallback = defaultHeroSlides[index % defaultHeroSlides.length]
-          const image = slide.image || slide.imageUrl || slide.desktopImage || slide.url || slide.src || fallback.image
+          const image = normalizeImageSource(slide.image || slide.imageUrl || slide.desktopImage || slide.url || slide.src) || fallback.image
           return {
             ...fallback,
             ...slide,
             image,
             fallbackImage: fallback.image,
             mediaType: slide.mediaType === 'video' ? 'video' : 'image',
-            mobileImage: slide.mobileImage || slide.mobileImageUrl || image,
+            mobileImage: normalizeImageSource(slide.mobileImage || slide.mobileImageUrl) || image,
             alt: slide.alt || fallback.alt || 'Woodistry furniture collection'
           }
         })
@@ -1301,6 +1430,7 @@ function Home() {
 
   return (
     <>
+      <style>{imageLoadingStyles}</style>
       <Header />
       <main className="wood-home">
         <section className="wood-hero"
@@ -1318,19 +1448,30 @@ function Home() {
             .wood-hero-pagination { z-index:3; }
           `}</style>
           <div className="wood-hero-media">
-            {heroSlides.map((slide, index) => {
-              const active = index === heroIndex
-              const fallbackImage = slide.fallbackImage || defaultHeroSlides[index % defaultHeroSlides.length].image
+            {(() => {
+              const slide = heroSlides[heroIndex] || defaultHeroSlides[0]
+              const fallbackImage = slide.fallbackImage || defaultHeroSlides[heroIndex % defaultHeroSlides.length].image
               if (slide.mediaType === 'video' && slide.image) {
-                return <video key={`${slide.image}-${index}`} className={`wood-hero-slide-video${active ? ' is-active' : ''}`} src={slide.image} autoPlay muted loop playsInline onError={event => { event.currentTarget.style.display = 'none' }} />
+                return <video
+                  key={`${slide.image}-${heroIndex}`}
+                  className="wood-hero-slide-video is-active"
+                  src={slide.image}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  onError={event => { event.currentTarget.style.display = 'none' }}
+                />
               }
               return <img
-                key={`${slide.image || fallbackImage}-${index}`}
-                className={`wood-hero-slide-image${active ? ' is-active' : ''}`}
+                key={`${slide.image || fallbackImage}-${heroIndex}`}
+                className="wood-hero-slide-image is-active"
                 src={slide.image || fallbackImage}
                 alt={slide.alt || 'Woodistry furniture'}
                 loading="eager"
                 decoding="async"
+                fetchPriority="high"
                 onError={event => {
                   const image = event.currentTarget
                   const fallbackUrl = fallbackImage ? new URL(fallbackImage, window.location.href).href : ''
@@ -1341,7 +1482,7 @@ function Home() {
                   }
                 }}
               />
-            })}
+            })()}
           </div>
           <div className="wood-hero-shade" />
           <div className="wood-hero-copy">
@@ -1365,12 +1506,20 @@ function Home() {
             {woodistrySpaces.map(space => {
               const compactName = space.name.toLowerCase().replace(/[^a-z0-9]+/g, '')
               const slugName = space.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+              const legacyCmsImage = space.name === 'Home Decor'
+                ? (sectionImages.spaces?.['New Arrivals']
+                  || sectionImages.spaces?.newArrivals
+                  || sectionImages.spaces?.['new-arrivals']
+                  || sectionImages.spaces?.new_arrivals
+                  || sectionImages.spaces?.newarrivals)
+                : ''
               const cmsImage = normalizeImageSource(
                 sectionImages.spaces?.[space.name]
                 || sectionImages.spaces?.[space.key]
                 || sectionImages.spaces?.[space.query]
                 || sectionImages.spaces?.[compactName]
                 || sectionImages.spaces?.[slugName]
+                || legacyCmsImage
               )
 
               return (
@@ -1381,9 +1530,9 @@ function Home() {
                   aria-label={`Shop ${space.name}`}
                 >
                   <WoodistryImage
+                    key={`space-image-${space.key}-${cmsImage || space.image}`}
                     className="wood-space-card-image"
                     src={cmsImage || space.image}
-                    fallbackSrcs={space.fallbackImages}
                     alt={`${space.name} collection`}
                     loading="lazy"
                   />
@@ -1634,18 +1783,29 @@ function Home() {
               min-width: 0;
               min-height: 0;
               padding: 12px clamp(12px, 2vw, 34px) 8px;
-              color: #999894;
+              position: relative;
+              color: #76552f;
               text-align: center;
             }
-            .wood-quality-item + .wood-quality-item { border: 0; }
+            .wood-quality-item + .wood-quality-item { border-left: 1px solid rgba(125, 99, 68, .13); }
+            .wood-quality-item > span { position: relative; }
+            .wood-quality-item > span::before {
+              content: '';
+              display: block;
+              width: 42px;
+              height: 1px;
+              margin: 0 auto 18px;
+              background: #b28b55;
+              opacity: .9;
+            }
             .wood-quality-item > svg {
               display: block;
               flex: 0 0 auto;
-              width: 52px;
-              height: 52px;
-              margin: 0 0 58px;
-              stroke-width: 1.15;
-              color: #9c9a96;
+              width: 54px;
+              height: 54px;
+              margin: 0 0 30px;
+              stroke-width: 1.35;
+              color: #76552f;
             }
             .wood-quality-item > span {
               display: block;
@@ -1657,51 +1817,58 @@ function Home() {
               display: block;
               margin: 0 0 16px;
               color: #343230;
-              font: 400 clamp(21px, 1.65vw, 28px)/1.32 var(--wood-serif, 'Playfair Display', Georgia, serif);
-              letter-spacing: 0;
+              font-family: 'Cormorant Garamond', 'Bodoni Moda', var(--wood-serif, Georgia, serif);
+              font-size: clamp(25px, 1.85vw, 32px);
+              font-weight: 500;
+              line-height: 1.12;
+              letter-spacing: -.025em;
+              text-wrap: balance;
             }
             .wood-quality-item small {
               display: block;
               color: #65635f;
-              font: 400 clamp(14px, 1.08vw, 18px)/1.9 var(--wood-sans, 'DM Sans', Arial, sans-serif);
-              letter-spacing: .015em;
+              font: 400 clamp(13px, .98vw, 15px)/1.75 var(--wood-sans, 'DM Sans', Arial, sans-serif);
+              letter-spacing: .005em;
+              text-wrap: pretty;
             }
             @media (max-width: 1050px) {
               .wood-quality-strip { padding: 66px 24px 70px; }
               .wood-quality-item { padding: 10px 14px 8px; }
-              .wood-quality-item > svg { width: 43px; height: 43px; margin-bottom: 36px; }
-              .wood-quality-item strong { font-size: 21px; margin-bottom: 12px; }
+              .wood-quality-item > svg { width: 45px; height: 45px; margin-bottom: 24px; }
+              .wood-quality-item strong { font-size: 24px; margin-bottom: 12px; }
               .wood-quality-item small { font-size: 14px; line-height: 1.8; }
             }
             @media (max-width: 760px) {
-              .wood-quality-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 20px; padding: 48px 20px 54px; }
+              .wood-quality-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 12px; padding: 46px 16px 50px; }
               .wood-quality-item { padding: 8px 10px; }
-              .wood-quality-item > svg { width: 38px; height: 38px; margin-bottom: 24px; }
+              .wood-quality-item:nth-child(odd) { border-left: 0; }
+              .wood-quality-item > svg { width: 40px; height: 40px; margin-bottom: 20px; }
               .wood-quality-item strong { font-size: 19px; margin-bottom: 10px; }
               .wood-quality-item small { font-size: 13px; line-height: 1.75; }
             }
             @media (max-width: 460px) {
-              .wood-quality-strip { grid-template-columns: 1fr; gap: 34px; padding: 40px 22px 46px; }
-              .wood-quality-item { padding: 4px 16px; }
-              .wood-quality-item > svg { width: 36px; height: 36px; margin-bottom: 18px; }
+              .wood-quality-strip { grid-template-columns: 1fr; gap: 28px; padding: 38px 22px 44px; }
+              .wood-quality-item { padding: 8px 16px 18px; border-left: 0 !important; }
+              .wood-quality-item + .wood-quality-item { border-top: 1px solid rgba(125, 99, 68, .13); padding-top: 26px; }
+              .wood-quality-item > svg { width: 38px; height: 38px; margin-bottom: 16px; }
               .wood-quality-item strong { font-size: 21px; margin-bottom: 8px; }
               .wood-quality-item small { max-width: 300px; font-size: 14px; }
             }
           `}</style>
           <div className="wood-quality-item">
-            <Gem aria-hidden="true" />
-            <span><strong>Natural &amp; Durable</strong><small>Materials that age beautifully</small></span>
+            <HandHeart aria-hidden="true" />
+            <span><strong>A Little Gives Hope</strong><small>$1 from every order supports orphaned children and helps create brighter futures.</small></span>
           </div>
           <div className="wood-quality-item">
-            <ShieldCheck aria-hidden="true" />
-            <span><strong>Protection Where Specified</strong><small>Treatment depends on the product</small></span>
+            <TreeDeciduous aria-hidden="true" />
+            <span><strong>Nature, Given New Life</strong><small>Crafted from naturally fallen and dried wood. We never cut healthy trees to create our pieces.</small></span>
           </div>
           <div className="wood-quality-item">
-            <Package aria-hidden="true" />
+            <PackageCheck aria-hidden="true" />
             <span><strong>Made for Everyday Living</strong><small>Considered for daily use</small></span>
           </div>
           <div className="wood-quality-item">
-            <Check aria-hidden="true" />
+            <ShieldCheck aria-hidden="true" />
             <span><strong>Crafted with Care</strong><small>Attention to the finer details</small></span>
           </div>
         </section>
@@ -1758,6 +1925,7 @@ function Home() {
           </div>
           <div className="wood-editorial-image">
             <WoodistryImage
+              key={`brand-story-image-${sectionImages.brandStory || '/woodistry-images/brand-story.png'}`}
               src={sectionImages.brandStory || '/woodistry-images/brand-story.png'}
               alt="Warm contemporary interior with natural materials and considered furniture"
               loading="lazy"
@@ -1862,7 +2030,7 @@ function Newsletter() {
 
         <p>
           Thoughtful collections, quiet inspiration
-          and little stories from XAAJ — shared with care,
+          and little stories from WOODISTRY — shared with care,
           never too often.
         </p>
 
@@ -1995,7 +2163,7 @@ function Newsletter() {
                 fontWeight: 600
               }}
             >
-              XAAJ
+              WOODISTRY
             </span>
 
 
@@ -2081,10 +2249,7 @@ function ContactForm() {
 
   const handleChange = event => {
     const { name, value } = event.target
-    setForm(current => ({
-      ...current,
-      [name]: value
-    }))
+    setForm(current => ({ ...current, [name]: value }))
   }
 
   const handleSubmit = async event => {
@@ -2116,35 +2281,19 @@ function ContactForm() {
     setLoading(true)
 
     try {
-      const result = await contactService.send({
-        name,
-        email,
-        phone,
-        message
-      })
+      const result = await contactService.send({ name, email, phone, message })
 
-      setForm({
-        name: '',
-        email: '',
-        phone: '',
-        message: ''
-      })
-
+      setForm({ name: '', email: '', phone: '', message: '' })
       setPopup({
         type: 'success',
         title: 'Message received',
-        message:
-          result?.message ||
-          'Thank you for reaching out to XAAJ. Our team will get back to you shortly.'
+        message: result?.message || 'Thank you for reaching out to WOODISTRY. Our team will get back to you shortly.'
       })
     } catch (error) {
       setPopup({
         type: 'error',
         title: 'Something went wrong',
-        message:
-          error?.data?.message ||
-          error?.message ||
-          'We could not send your message right now. Please try again or contact us directly.'
+        message: error?.data?.message || error?.message || 'We could not send your message right now. Please try again later.'
       })
     } finally {
       setLoading(false)
@@ -2153,395 +2302,130 @@ function ContactForm() {
 
   return (
     <>
-      <div
-        className="xaaj-contact-layout"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.05fr) minmax(320px, .75fr)',
-          gap: '34px',
-          marginTop: '54px',
-          alignItems: 'stretch'
-        }}
-      >
-        <form
-          onSubmit={handleSubmit}
-          style={{
-            padding: '34px',
-            border: '1px solid #e7dfd4',
-            borderRadius: '24px',
-            background: '#fffdf9',
-            boxShadow: '0 18px 55px rgba(41,40,37,.06)'
-          }}
-        >
-          <div style={{ marginBottom: '26px' }}>
-            <span className="eyebrow">Send a message</span>
-            <h2
-              style={{
-                margin: '9px 0 0',
-                fontFamily: 'Georgia, "Times New Roman", serif',
-                fontSize: '30px',
-                lineHeight: 1.2,
-                fontWeight: 400
-              }}
-            >
-              Tell us how we can help.
-            </h2>
-          </div>
+      <style>{`
+        .woodistry-contact-page{background:#f5f2ec;color:#292823;padding:clamp(34px,4vw,54px) 24px 24px}
+        .woodistry-contact-shell{width:min(1180px,100%);margin:0 auto}
+        .woodistry-contact-grid{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(300px,.82fr);gap:22px;align-items:stretch}
+        .woodistry-contact-form,.woodistry-contact-aside{min-width:0;border:1px solid #e1dbd1;box-shadow:0 14px 42px rgba(41,40,35,.055)}
+        .woodistry-contact-form{background:#fffdf9;padding:clamp(28px,3.2vw,42px);width:100%;box-sizing:border-box}
+        .woodistry-contact-form h2{margin:13px 0 9px;font:400 clamp(30px,3.5vw,43px)/1.08 Georgia,'Times New Roman',serif;letter-spacing:-.04em}
+        .woodistry-contact-intro{margin:0 0 30px;color:#777066;font:400 13px/1.75 'DM Sans',Arial,sans-serif}
+        .woodistry-contact-eyebrow{display:inline-flex;align-items:center;gap:12px;color:#b84d32;font:600 10px/1.4 'DM Sans',Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase}
+        .woodistry-contact-eyebrow:before{content:'';width:26px;height:1px;background:currentColor}
+        .woodistry-contact-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:19px 18px;align-items:start;width:100%}
+        .woodistry-contact-fields label{display:grid;gap:9px;min-width:0;width:100%;grid-column:auto;justify-self:stretch;align-self:start}
+        .woodistry-contact-fields label.full{grid-column:1 / -1;width:100%;min-width:0;justify-self:stretch;align-self:stretch;display:flex;flex-direction:column;align-items:stretch}
+        .woodistry-contact-fields label>span{color:#746d62;font:600 9px/1.4 'DM Sans',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+        .woodistry-contact-fields input,.woodistry-contact-fields textarea{display:block;width:100%!important;max-width:100%;min-width:0;box-sizing:border-box;padding:15px 16px;border:1px solid #ded8ce;border-radius:2px;background:#fffefa;color:#292823;font:400 14px/1.7 'DM Sans',Arial,sans-serif;outline:0!important;box-shadow:none;appearance:none;transition:border-color .2s ease,box-shadow .2s ease,background .2s ease}
+        .woodistry-contact-fields input{height:54px}
+        .woodistry-contact-fields textarea{flex:0 0 auto;align-self:stretch;min-height:190px;height:190px;resize:vertical;padding:18px 19px;line-height:1.75;letter-spacing:.005em;white-space:pre-wrap;overflow-wrap:anywhere}
+        .woodistry-contact-fields input:focus,.woodistry-contact-fields textarea:focus{border-color:#9a8064;outline:0!important;box-shadow:0 0 0 3px rgba(138,116,93,.09);background:#fff}
+        .woodistry-contact-fields input::placeholder,.woodistry-contact-fields textarea::placeholder{color:#aaa398;opacity:1}
+        .woodistry-contact-fields textarea:focus-visible{outline:0!important}
+        .woodistry-contact-fields .woodistry-contact-message{width:100%!important;max-width:none!important;min-width:0!important;min-height:190px;height:190px;display:block;box-sizing:border-box;align-self:stretch}
+        .woodistry-contact-submit{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;min-height:54px;margin-top:22px;padding:0 20px;border:1px solid #292823;background:#292823;color:#fffdf9;font:600 10px/1 'DM Sans',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;transition:background .2s ease,transform .2s ease}
+        .woodistry-contact-submit:hover:not(:disabled){background:#51483d;transform:translateY(-1px)}
+        .woodistry-contact-submit:disabled{opacity:.65;cursor:wait}
+        .woodistry-contact-aside{display:flex;flex-direction:column;justify-content:space-between;gap:48px;padding:clamp(26px,3vw,38px);background:#eae4d9;color:#292823;position:relative;overflow:hidden;min-height:100%;box-sizing:border-box}
+        .woodistry-contact-aside:after{content:'W';position:absolute;right:-14px;bottom:-100px;color:rgba(116,94,68,.07);font:400 340px/.9 Georgia,'Times New Roman',serif;pointer-events:none}
+        .woodistry-contact-aside-content,.woodistry-contact-aside-bottom{position:relative;z-index:1}
+        .woodistry-contact-aside .woodistry-contact-eyebrow{color:#8b6248}
+        .woodistry-contact-aside h2{max-width:340px;margin:22px 0 14px;font:400 clamp(34px,4vw,49px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.045em}
+        .woodistry-contact-aside>div>p,.woodistry-contact-aside-content>p{max-width:350px;margin:0;color:#716b62;font:400 13px/1.85 'DM Sans',Arial,sans-serif}
+        .woodistry-contact-aside-list{display:grid;gap:0;margin-top:38px;border-top:1px solid #d1c8bb}
+        .woodistry-contact-aside-item{padding:15px 0;border-bottom:1px solid #d1c8bb}
+        .woodistry-contact-aside-item small{display:block;margin-bottom:6px;color:#8b8174;font:600 9px/1.4 'DM Sans',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+        .woodistry-contact-aside-item strong{color:#292823;font:400 16px/1.5 Georgia,'Times New Roman',serif;overflow-wrap:anywhere}
+        .woodistry-contact-placeholder{display:block;margin-top:4px;color:#8b8174;font:400 10px/1.5 'DM Sans',Arial,sans-serif}
+        .woodistry-contact-footnote{margin:14px 0 0;color:#827a6f;font:400 10px/1.65 'DM Sans',Arial,sans-serif}
+        .woodistry-contact-page ~ .wood-footer{padding-top:38px!important}
+        @media(max-width:850px){.woodistry-contact-grid{grid-template-columns:minmax(0,1fr)}.woodistry-contact-aside{min-height:0}.woodistry-contact-aside-list{margin-top:26px}.woodistry-contact-aside:after{font-size:260px;bottom:-80px}}
+        @media(max-width:560px){.woodistry-contact-page{padding:26px 14px 12px}.woodistry-contact-grid{gap:12px}.woodistry-contact-form,.woodistry-contact-aside{padding:23px 19px}.woodistry-contact-fields{grid-template-columns:minmax(0,1fr);gap:15px}.woodistry-contact-fields label,.woodistry-contact-fields label.full{grid-column:1;width:100%}.woodistry-contact-form h2{font-size:34px}.woodistry-contact-aside h2{font-size:37px}}
+      `}</style>
 
-          <div
-            className="xaaj-contact-fields"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: '18px'
-            }}
-          >
-            <label style={{ display: 'grid', gap: '8px' }}>
-              <span className="eyebrow">Name *</span>
-              <input
-                name="name"
-                value={form.name}
-                onChange={handleChange}
-                required
-                maxLength={80}
-                autoComplete="name"
-                placeholder="Your name"
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '14px 15px',
-                  border: '1px solid #ddd4c8',
-                  borderRadius: '12px',
-                  background: '#fff',
-                  color: '#292824',
-                  outline: 'none'
-                }}
-              />
-            </label>
+      <main className="woodistry-contact-page">
+        <div className="woodistry-contact-shell">
+          <div className="woodistry-contact-grid">
+            <form className="woodistry-contact-form" onSubmit={handleSubmit}>
+              <span className="woodistry-contact-eyebrow">A note to our team</span>
+              <h2>Send us a message.</h2>
+              <p className="woodistry-contact-intro">Tell us a little about what you need. We’ll take it from here.</p>
 
-            <label style={{ display: 'grid', gap: '8px' }}>
-              <span className="eyebrow">Email *</span>
-              <input
-                type="email"
-                name="email"
-                value={form.email}
-                onChange={handleChange}
-                required
-                maxLength={254}
-                autoComplete="email"
-                placeholder="you@example.com"
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '14px 15px',
-                  border: '1px solid #ddd4c8',
-                  borderRadius: '12px',
-                  background: '#fff',
-                  color: '#292824',
-                  outline: 'none'
-                }}
-              />
-            </label>
+              <div className="woodistry-contact-fields">
+                <label>
+                  <span>Full name *</span>
+                  <input name="name" value={form.name} onChange={handleChange} required maxLength={80} autoComplete="name" placeholder="Your full name" />
+                </label>
+                <label>
+                  <span>Email address *</span>
+                  <input type="email" name="email" value={form.email} onChange={handleChange} required maxLength={254} autoComplete="email" placeholder="you@example.com" />
+                </label>
+                <label>
+                  <span>Phone number</span>
+                  <input type="tel" name="phone" value={form.phone} onChange={handleChange} maxLength={20} autoComplete="tel" placeholder="Your contact number (optional)" />
+                </label>
+                <label className="full">
+                  <span>Your message *</span>
+                  <textarea className="woodistry-contact-message" name="message" value={form.message} onChange={handleChange} required maxLength={2000} rows={6} placeholder="Tell us what you need help with..." />
+                </label>
+              </div>
 
-            <label
-              style={{
-                display: 'grid',
-                gap: '8px',
-                gridColumn: '1 / -1'
-              }}
-            >
-              <span className="eyebrow">Phone</span>
-              <input
-                type="tel"
-                name="phone"
-                value={form.phone}
-                onChange={handleChange}
-                maxLength={15}
-                autoComplete="tel"
-                placeholder="Your phone number"
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '14px 15px',
-                  border: '1px solid #ddd4c8',
-                  borderRadius: '12px',
-                  background: '#fff',
-                  color: '#292824',
-                  outline: 'none'
-                }}
-              />
-            </label>
+              <button className="woodistry-contact-submit" type="submit" disabled={loading}>
+                <span>{loading ? 'Sending your message...' : 'Send message'}</span>
+                <ArrowRight size={17} />
+              </button>
+            </form>
 
-            <label
-              style={{
-                display: 'grid',
-                gap: '8px',
-                gridColumn: '1 / -1'
-              }}
-            >
-              <span className="eyebrow">Message *</span>
-              <textarea
-                name="message"
-                value={form.message}
-                onChange={handleChange}
-                required
-                maxLength={2000}
-                rows={7}
-                placeholder="Tell us what you need help with..."
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '14px 15px',
-                  border: '1px solid #ddd4c8',
-                  borderRadius: '12px',
-                  background: '#fff',
-                  color: '#292824',
-                  outline: 'none',
-                  resize: 'vertical',
-                  minHeight: '150px',
-                  fontFamily: 'inherit'
-                }}
-              />
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              marginTop: '24px',
-              width: '100%',
-              minHeight: '50px',
-              border: '1px solid #292824',
-              borderRadius: '999px',
-              background: '#292824',
-              color: '#fff',
-              fontSize: '13px',
-              letterSpacing: '.4px',
-              cursor: loading ? 'wait' : 'pointer',
-              opacity: loading ? .7 : 1
-            }}
-          >
-            {loading ? 'Sending message...' : 'Send message'}
-          </button>
-        </form>
-
-        <div
-          style={{
-            padding: '34px',
-            border: '1px solid #e7dfd4',
-            borderRadius: '24px',
-            background: '#f8f4ed',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between'
-          }}
-        >
-          <div>
-            <span className="eyebrow">XAAJ Care</span>
-            <h2
-              style={{
-                margin: '12px 0 14px',
-                fontFamily: 'Georgia, "Times New Roman", serif',
-                fontSize: '30px',
-                lineHeight: 1.2,
-                fontWeight: 400
-              }}
-            >
-              We're here for you.
-            </h2>
-            <p
-              style={{
-                margin: 0,
-                fontSize: '15px',
-                lineHeight: 1.8,
-                color: '#706d67'
-              }}
-            >
-              Need help with an order, delivery, product or anything else?
-              Reach out directly and our team will be happy to help.
-            </p>
-          </div>
-
-          <div style={{ display: 'grid', gap: '24px', marginTop: '42px' }}>
-            <div>
-              <span className="eyebrow">Phone / WhatsApp</span>
-              <p style={{ margin: '7px 0 0' }}>
-                <a href="tel:+919899446117">+91-9899446117</a>
-              </p>
-            </div>
-
-            <div>
-              <span className="eyebrow">Email</span>
-              <p style={{ margin: '7px 0 0' }}>
-                <a href="mailto:customercare@xaaj.in">
-                  customercare@xaaj.in
-                </a>
-              </p>
-            </div>
-
-            <div>
-              <span className="eyebrow">Business address</span>
-              <p style={{ margin: '7px 0 0', lineHeight: 1.7 }}>
-                G6/4C DLF Garden City, Sector 92, Gurugram 122505
-              </p>
-            </div>
+            <aside className="woodistry-contact-aside">
+              <div className="woodistry-contact-aside-content">
+                <span className="woodistry-contact-eyebrow">WOODISTRY customer care</span>
+                <h2>Here when you need us.</h2>
+                <p>From choosing the right piece to an update on your delivery, we’re here to make every step feel considered.</p>
+              </div>
+              <div className="woodistry-contact-aside-bottom">
+                <div className="woodistry-contact-aside-list">
+                  <div className="woodistry-contact-aside-item">
+                    <small>Email support</small>
+                    <strong>hello@woodistry.com</strong>
+                    <span className="woodistry-contact-placeholder">Temporary placeholder. Replace with official email.</span>
+                  </div>
+                  <div className="woodistry-contact-aside-item">
+                    <small>Phone / WhatsApp</small>
+                    <strong>+1 (000) 000-0000</strong>
+                    <span className="woodistry-contact-placeholder">Temporary placeholder. Replace with official number.</span>
+                  </div>
+                  <div className="woodistry-contact-aside-item">
+                    <small>Location</small>
+                    <strong>United States</strong>
+                    <span className="woodistry-contact-placeholder">Temporary placeholder. Add the business address when confirmed.</span>
+                  </div>
+                </div>
+                <p className="woodistry-contact-footnote">Please note: the contact details shown here are placeholders and are not active support channels.</p>
+              </div>
+            </aside>
           </div>
         </div>
-      </div>
-
-      <div className="xaaj-contact-response-note">
-        We usually respond within 1–2 working days. For urgent order support,
-        you can reach us directly by phone or WhatsApp.
-      </div>
+      </main>
 
       {popup && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="xaaj-contact-popup-title"
-          onClick={event => {
-            if (event.target === event.currentTarget) {
-              setPopup(null)
-            }
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 99999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            background: 'rgba(35,32,28,.48)',
-            backdropFilter: 'blur(8px)'
-          }}
-        >
-          <div
-            style={{
-              position: 'relative',
-              width: 'min(100%, 480px)',
-              padding: '42px 34px 34px',
-              textAlign: 'center',
-              background: '#fffdf9',
-              border: '1px solid #e8e0d5',
-              borderRadius: '24px',
-              boxShadow: '0 30px 80px rgba(41,40,37,.22)'
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setPopup(null)}
-              aria-label="Close contact popup"
-              style={{
-                position: 'absolute',
-                top: '16px',
-                right: '16px',
-                width: '36px',
-                height: '36px',
-                display: 'grid',
-                placeItems: 'center',
-                padding: 0,
-                border: '1px solid #e5ddd2',
-                borderRadius: '50%',
-                background: '#fff',
-                color: '#292824',
-                cursor: 'pointer'
-              }}
-            >
+        <div role="dialog" aria-modal="true" aria-labelledby="woodistry-contact-popup-title"
+          onClick={event => { if (event.target === event.currentTarget) setPopup(null) }}
+          style={{ position:'fixed', inset:0, zIndex:99999, display:'flex', alignItems:'center', justifyContent:'center', padding:24, background:'rgba(35,32,28,.52)', backdropFilter:'blur(8px)' }}>
+          <div style={{ position:'relative', width:'min(100%,460px)', padding:'42px 32px 32px', textAlign:'center', background:'#fffdf9', border:'1px solid #e8e0d5', boxShadow:'0 30px 80px rgba(41,40,37,.22)' }}>
+            <button type="button" onClick={() => setPopup(null)} aria-label="Close contact popup"
+              style={{ position:'absolute', top:14, right:14, width:36, height:36, display:'grid', placeItems:'center', border:'1px solid #e5ddd2', borderRadius:'50%', background:'#fff', color:'#292824', cursor:'pointer' }}>
               <X size={17} strokeWidth={1.5} />
             </button>
-
-            <div
-              style={{
-                width: '54px',
-                height: '54px',
-                margin: '0 auto 20px',
-                display: 'grid',
-                placeItems: 'center',
-                borderRadius: '50%',
-                background: popup.type === 'error' ? '#f6ebe6' : '#f5eee4',
-                color: '#b84d32',
-                fontFamily: 'Georgia, serif',
-                fontSize: '23px'
-              }}
-            >
-              {popup.type === 'error' ? '!' : '♡'}
-            </div>
-
-            <span
-              style={{
-                display: 'block',
-                marginBottom: '10px',
-                fontSize: '11px',
-                letterSpacing: '3px',
-                textTransform: 'uppercase',
-                color: '#b84d32',
-                fontWeight: 600
-              }}
-            >
-              XAAJ
-            </span>
-
-            <h3
-              id="xaaj-contact-popup-title"
-              style={{
-                margin: '0 0 14px',
-                fontFamily: 'Georgia, "Times New Roman", serif',
-                fontSize: '30px',
-                lineHeight: 1.2,
-                fontWeight: 400,
-                color: '#292824'
-              }}
-            >
-              {popup.title}
-            </h3>
-
-            <p
-              style={{
-                maxWidth: '390px',
-                margin: '0 auto',
-                fontSize: '15px',
-                lineHeight: 1.75,
-                color: '#706d67'
-              }}
-            >
-              {popup.message}
-            </p>
-
-            <div
-              style={{
-                width: '54px',
-                height: '1px',
-                margin: '25px auto 24px',
-                background: '#d9d0c5'
-              }}
-            />
-
-            <button
-              type="button"
-              onClick={() => setPopup(null)}
-              style={{
-                minWidth: '150px',
-                padding: '13px 24px',
-                border: '1px solid #292824',
-                borderRadius: '999px',
-                background: '#292824',
-                color: '#fff',
-                fontSize: '13px',
-                letterSpacing: '.5px',
-                cursor: 'pointer'
-              }}
-            >
-              Continue
-            </button>
+            <span className="woodistry-contact-eyebrow">WOODISTRY</span>
+            <h3 id="woodistry-contact-popup-title" style={{ margin:'16px 0 12px', font:'400 30px/1.2 Georgia,serif', color:'#292824' }}>{popup.title}</h3>
+            <p style={{ margin:0, color:'#706d67', fontSize:14, lineHeight:1.8 }}>{popup.message}</p>
+            <button type="button" onClick={() => setPopup(null)} style={{ marginTop:25, minWidth:140, padding:'13px 22px', border:'1px solid #292824', background:'#292824', color:'#fff', fontSize:11, letterSpacing:'.14em', textTransform:'uppercase', cursor:'pointer' }}>Continue</button>
           </div>
         </div>
       )}
     </>
   )
 }
-
 
 // ============================================================
 // FOOTER — WOODISTRY WALNUT EDITION
@@ -2629,7 +2513,7 @@ function Footer() {
         <div className="wood-footer-main">
           <div className="wood-footer-brand-block">
             <Link to="/" className="wood-footer-brand" aria-label="WOODISTRY home">
-              <img className="wood-footer-logo" src={logoUrl} alt="WOODISTRY"
+              <img className="wood-footer-logo" src={logoUrl} alt="WOODISTRY" loading="lazy" decoding="async" fetchPriority="low"
                 onError={event => { event.currentTarget.style.display = 'none'; const fallback = event.currentTarget.nextElementSibling; if (fallback) fallback.style.display = 'block' }} />
               <span className="wood-footer-fallback" style={{ display: 'none' }}>WOODISTRY</span>
             </Link>
@@ -2685,9 +2569,10 @@ function Footer() {
 function ShopProductCard({ product }) {
   const { add, wish, toggleWish } = useStore()
   const [added, setAdded] = useState(false)
+  const [showHoverImage, setShowHoverImage] = useState(false)
   const productId = product.id || product._id
-  const liked = wish.includes(productId)
-  const image = product.image || product.images?.[0] || ''
+  const liked = Array.isArray(wish) && wish.some(id => String(id) === String(productId))
+  const image = productImageSource(product)
   const oldPrice = Number(product.mrp ?? product.old ?? product.compareAtPrice ?? 0)
   const price = Number(product.price || 0)
   const showDiscount =
@@ -2711,10 +2596,10 @@ function ShopProductCard({ product }) {
 
   return (
     <article className="wood-shop-product-card">
-      <div className="wood-shop-product-media">
+      <div className="wood-shop-product-media" onMouseEnter={() => setShowHoverImage(true)} onFocus={() => setShowHoverImage(true)}>
         <Link to={`/product/${product.slug}`} className="wood-shop-product-image-link" aria-label={`View ${product.name}`}>
-          <img src={image} alt={product.name} loading="lazy" />
-          {product.images?.[1] && <img className="wood-shop-product-hover-image" src={product.images[1]} alt="" aria-hidden="true" loading="lazy" />}
+          <img src={image} alt={product.name} loading="lazy" decoding="async" fetchPriority="low" />
+          {showHoverImage && product.images?.[1] && <img className="wood-shop-product-hover-image" src={normalizeImageSource(product.images[1])} alt="" aria-hidden="true" loading="lazy" decoding="async" fetchPriority="low" />}
         </Link>
         {(product.tag || product.isNew) && <span className="wood-shop-product-tag">{product.tag || 'NEW'}</span>}
         <button
@@ -2840,9 +2725,11 @@ function Shop() {
 
   const shopCategories = [
     { label: 'All Products', value: '' },
+    { label: 'Kitchen', value: 'Kitchen' },
     { label: 'Dining & Serving', value: 'Dining & Serving' },
-    { label: 'Kitchen Essentials', value: 'Kitchen Essentials' },
-    { label: 'Storage & Containers', value: 'Storage & Containers' }
+    { label: 'Storage', value: 'Storage' },
+    { label: 'Home Decor', value: 'Home Decor' },
+    { label: 'Gifts', value: 'Gifts' }
   ]
 
   const normalized = value => String(value || '').trim().toLowerCase()
@@ -2860,7 +2747,11 @@ function Shop() {
     // Map each website menu label to the wording commonly found in product names/categories.
     // This lets the menu work even when catalogue naming varies slightly.
     const aliases = {
-      'dining & serving': ['serving tray', 'tray', 'platter', 'cake stand', 'coaster', 'cup', 'mug', 'salad bowl', 'bowl', 'napkin holder'],
+      'kitchen': ['spice box', 'spice', 'chopping board', 'cutting board', 'mortar', 'pestle', 'spoon', 'utensil', 'cutlery holder', 'kitchen organiser', 'kitchen organizer', 'kitchen rack', 'organiser', 'organizer'],
+      'dining & serving': ['serving tray', 'tray', 'platter', 'serving board', 'cake stand', 'lazy susan', 'coaster', 'cup', 'mug', 'salad bowl', 'bowl', 'napkin holder'],
+      'storage': ['dry fruit', 'casserole', 'bowl', 'jar', 'canister', 'basket', 'storage box'],
+      'home decor': ['wall shelf', 'keepsake', 'jewelry box', 'jewellery box', 'photo frame', 'wall mirror', 'figurine', 'carving', 'wall plaque', 'candle holder'],
+      'gifts': ['gift set', 'host gift', 'spice gift', 'personalized gift', 'personalised gift'],
       'kitchen essentials': ['spice box', 'spice', 'chopping board', 'cutting board', 'mortar', 'pestle', 'spoon', 'utensil', 'cutlery holder', 'kitchen organiser', 'kitchen organizer', 'kitchen rack', 'organiser', 'organizer'],
       'storage & containers': ['dry fruit', 'casserole', 'bowl', 'jar', 'basket'],
       'serving trays': ['tray'],
@@ -2882,7 +2773,31 @@ function Shop() {
       'bowls & jars': ['bowl', 'jar'],
       'refreshment jars': ['refreshment jar', 'jar'],
       'casseroles': ['casserole'],
-      'folding & fruit baskets': ['basket']
+      'folding & fruit baskets': ['basket'],
+      'cooking & serving spoons': ['serving spoon', 'cooking spoon', 'spoon', 'utensil'],
+      'kitchen organizers': ['kitchen organizer', 'kitchen organiser', 'organizer', 'organiser', 'kitchen rack'],
+      'utensil holders': ['utensil holder', 'spoon holder', 'cutlery holder'],
+      'serving boards': ['serving board', 'wooden board', 'cheese board'],
+      'salad & serving bowls': ['salad bowl', 'serving bowl', 'bowl'],
+      'lazy susans': ['lazy susan', 'turntable'],
+      'wooden jars & canisters': ['wooden jar', 'wood jar', 'canister'],
+      'glass jars': ['glass jar'],
+      'fruit baskets': ['fruit basket', 'basket'],
+      'storage boxes': ['storage box', 'wooden box', 'box'],
+      'wall shelves': ['wall shelf', 'shelf'],
+      'keepsake boxes': ['keepsake box'],
+      'jewelry boxes': ['jewelry box', 'jewellery box'],
+      'photo frames': ['photo frame', 'picture frame'],
+      'wall mirrors': ['wall mirror', 'mirror'],
+      'wooden figurines': ['figurine', 'wooden figure'],
+      'wooden carvings': ['wood carving', 'carving'],
+      'wall plaques': ['wall plaque', 'plaque'],
+      'candle holders': ['candle holder'],
+      'gift sets': ['gift set'],
+      'kitchen gift sets': ['kitchen gift', 'kitchen set'],
+      'host gifts': ['host gift', 'hosting gift'],
+      'spice gift sets': ['spice gift', 'spice set'],
+      'personalized gifts': ['personalized gift', 'personalised gift']
     }
     return (aliases[target] || []).some(alias => fields.some(value => value.includes(alias)))
   }
@@ -2955,6 +2870,15 @@ function Shop() {
   // Header shortcuts are functional: sort the current catalogue for these views.
   if (filter === 'new') list = [...list].sort((a, b) => dateValue(b) - dateValue(a))
   if (filter === 'best-selling') list = [...list].sort((a, b) => soldValue(b) - soldValue(a))
+  if (filter === 'featured') {
+    const featuredProducts = list.filter(product =>
+      product.isFeatured === true ||
+      product.featured === true ||
+      product.featuredCollection === true ||
+      product.isFeaturedCollection === true
+    )
+    if (featuredProducts.length) list = featuredProducts
+  }
 
   const heading = subcategory || category || (search
     ? `Search: ${search}`
@@ -2962,7 +2886,9 @@ function Shop() {
       ? 'New Arrivals'
       : filter === 'best-selling'
         ? 'Best Sellers'
-        : 'All Products')
+        : filter === 'featured'
+          ? 'Featured Collections'
+          : 'All Products')
 
   return (
     <>
@@ -3226,8 +3152,11 @@ function Product() {
                 }}
               >
                 <img
-                  src={selectedImage || product.images?.[0] || product.image}
+                  src={normalizeImageSource(selectedImage || product.images?.[0] || product.image)}
                   alt={product.name}
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority="high"
                 />
               </div>
 
@@ -3258,8 +3187,11 @@ function Product() {
                       }}
                     >
                       <img
-                        src={image}
+                        src={normalizeImageSource(image)}
                         alt={`${product.name} ${index + 1}`}
+                        loading="lazy"
+                        decoding="async"
+                        fetchPriority="low"
                         style={{
                           width: '100%',
                           height: '100%',
@@ -3502,6 +3434,10 @@ function Product() {
 function Cart({
   wishlist = false
 }) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [showCheckoutSignIn, setShowCheckoutSignIn] = useState(false)
+
   const {
     products: liveProducts,
     cart,
@@ -3514,7 +3450,7 @@ function Cart({
   } = useStore()
 
   const items = wishlist
-    ? liveProducts.filter(product => wish.includes(product.id || product._id))
+    ? liveProducts.filter(product => wish.some(id => String(id) === String(product.id || product._id)))
     : cart
 
   const getProduct = item =>
@@ -3574,7 +3510,7 @@ function Cart({
                 {wishlist ? 'Keep something beautiful close.' : 'Start with something beautiful.'}
               </h2>
               <p>
-                Explore XAAJ and find pieces made to become part of everyday rituals.
+                Explore WOODISTRY and find pieces made to become part of everyday rituals.
               </p>
               <Button to="/shop">Explore the collection</Button>
             </div>
@@ -3607,7 +3543,7 @@ function Cart({
                     const product = getProduct(item)
                     const qty = item.qty || 1
                     const productUrl = getProductUrl(item)
-                    const image = product.image || item.image
+                    const image = productImageSource(product) || normalizeImageSource(item.image)
                     const name = product.name || item.name
                     const category = product.category || item.category
                     const price = Number(product.price ?? item.price ?? 0)
@@ -3619,13 +3555,13 @@ function Cart({
                           className="xaaj-shopping-image"
                           aria-label={`View ${name}`}
                         >
-                          <img src={image} alt={name} />
+                          <img src={image} alt={name} loading="lazy" decoding="async" fetchPriority="low" />
                           <span>View piece <ArrowRight size={13} /></span>
                         </Link>
 
                         <div className="xaaj-shopping-info">
                           <div className="xaaj-item-topline">
-                            <span>{category || 'XAAJ Collection'}</span>
+                            <span>{category || 'WOODISTRY Collection'}</span>
                             <button
                               type="button"
                               className="xaaj-item-remove"
@@ -3689,7 +3625,7 @@ function Cart({
 
               {!wishlist && (
                 <aside className="xaaj-order-summary">
-                  <div className="xaaj-summary-kicker">XAAJ / ORDER</div>
+                  <div className="xaaj-summary-kicker">WOODISTRY / ORDER</div>
                   <h2>Order summary</h2>
                   <p className="xaaj-summary-intro">Thoughtfully packed and prepared for its journey to you.</p>
 
@@ -3706,9 +3642,36 @@ function Cart({
                     <strong>{money(grandTotal)}</strong>
                   </div>
 
-                  <Button to="/checkout" className="xaaj-checkout-button">
-                    Continue to checkout
-                  </Button>
+                  {showCheckoutSignIn && !user ? (
+                    <div className="xaaj-checkout-signin-prompt" role="status" aria-live="polite">
+                      <span className="eyebrow">Sign in required</span>
+                      <h3>Please sign in to checkout.</h3>
+                      <p>Your cart is saved. Sign in to continue securely with your order and saved address.</p>
+                      <Button
+                        to="/account"
+                        className="xaaj-checkout-signin-button"
+                        onClick={() => {
+                          window.sessionStorage.setItem('woodistry-return-to-checkout', '1')
+                        }}
+                      >
+                        Sign in to continue
+                      </Button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button xaaj-checkout-button"
+                      onClick={() => {
+                        if (!user) {
+                          setShowCheckoutSignIn(true)
+                          return
+                        }
+                        navigate('/checkout')
+                      }}
+                    >
+                      Continue to checkout <ArrowRight size={15} />
+                    </button>
+                  )}
 
                   <div className="xaaj-summary-note">
                     <ShieldCheck size={16} />
@@ -3910,58 +3873,19 @@ function SimplePage({
 // BLOG — PREMIUM EDITORIAL DESIGN
 // ============================================================
 
-const fallbackBlogPosts = [
-  {
-    id: 'blog-1',
-    title: '5 Ways to Create a Beautiful Dining Table',
-    slug: '5-ways-to-create-a-beautiful-dining-table',
-    coverImage: '',
-    category: 'Table Styling',
-    excerpt: 'Simple ideas to elevate your dining experience with timeless crockery, thoughtful placement and beautiful details.',
-    content: 'A beautiful dining table is not only about the food you serve. The right crockery, placement and small details can completely transform the experience.\n\nStart with the right dinnerware. Choose pieces that complement your table and the occasion, while keeping the setting practical enough for everyday use.\n\nAdd layers with plates, bowls and serving pieces to create visual depth. Keep colours balanced and let natural textures do the talking.\n\nFinally, leave a little room for imperfection. A table should feel lived in, warm and inviting — never overly precious.',
-    author: 'XAAJ Editorial',
-    publishDate: '2026-09-15',
-    isPublished: true
-  },
-  {
-    id: 'blog-2',
-    title: 'How to Care for Your Ceramic Dinnerware',
-    slug: 'how-to-care-for-your-ceramic-dinnerware',
-    coverImage: '',
-    category: 'Crockery Care',
-    excerpt: 'Keep your favourite XAAJ pieces beautiful for years with a few simple care habits.',
-    content: 'Good ceramic dinnerware is made to be used. With a little everyday care, your favourite pieces can remain part of your table for years.\n\nWash pieces gently and avoid sudden temperature changes wherever possible. Stack thoughtfully and give delicate rims a little extra space.\n\nFor daily meals, use your pieces freely. Their beauty comes from becoming part of the rituals and moments that make a home feel like yours.',
-    author: 'XAAJ Editorial',
-    publishDate: '2026-09-12',
-    isPublished: true
-  },
-  {
-    id: 'blog-3',
-    title: 'Creating a Cozy Corner at Home',
-    slug: 'creating-a-cozy-corner-at-home',
-    coverImage: '',
-    category: 'Home Decor',
-    excerpt: 'Small styling ideas to make an everyday corner feel warmer, calmer and more inviting.',
-    content: 'A home does not need a complete makeover to feel different. Sometimes, a few thoughtful objects are enough.\n\nStart with one useful piece you genuinely love, then build around it with natural textures, soft light and a little greenery.\n\nThe goal is not perfection. It is creating a corner that feels comfortable enough to pause, gather and stay awhile.',
-    author: 'XAAJ Editorial',
-    publishDate: '2026-09-10',
-    isPublished: true
-  }
-]
-
 function normalizeBlogPost(post, index = 0) {
   if (!post || typeof post !== 'object') return null
 
   return {
     ...post,
     id: post.id || post._id || `blog-${index}`,
-    title: post.title || 'XAAJ Story',
+    title: post.title || 'WOODISTRY Story',
     slug: post.slug || '',
     coverImage: post.coverImage || post.image || post.featuredImage || '',
-    category: post.category || 'XAAJ Stories',
+    category: post.category || 'WOODISTRY Stories',
     excerpt: post.excerpt || post.shortExcerpt || '',
     content: post.content || post.article || '',
-    author: post.author || 'XAAJ Editorial',
+    author: post.author || 'WOODISTRY Editorial',
     publishDate: post.publishDate || post.publishedAt || post.createdAt || '',
     isPublished: post.isPublished !== false && post.published !== false
   }
@@ -4573,11 +4497,11 @@ function useBlogPosts() {
           ? rawPosts.map((post, index) => normalizeBlogPost(post, index)).filter(post => post && post.isPublished)
           : []
 
-        if (!cancelled) setPosts(livePosts.length ? livePosts : fallbackBlogPosts)
+        if (!cancelled) setPosts(livePosts)
       } catch (error) {
         if (!cancelled) {
           console.error('Blog load error:', error)
-          setPosts(fallbackBlogPosts)
+          setPosts([])
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -4622,7 +4546,7 @@ function BlogSection() {
         ) : (
           <div className="xaaj-blog-empty">
             <h2>No stories yet.</h2>
-            <p>New XAAJ stories will appear here soon.</p>
+            <p>New WOODISTRY stories will appear here soon.</p>
           </div>
         )}
       </div>
@@ -4643,8 +4567,6 @@ function BlogPage() {
     ? posts
     : posts.filter(post => post.category === category)
 
-  const heroPost = filteredPosts[0] || posts[0]
-
   return (
     <>
       <Header />
@@ -4655,11 +4577,14 @@ function BlogPage() {
           <img
             className="xaaj-blog-hero-bg"
             src={heroImage}
-            alt="Handcrafted XAAJ tableware arranged for an everyday table"
+            alt="Handcrafted WOODISTRY tableware arranged for an everyday table"
             aria-hidden="true"
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
           />
           <div className="xaaj-blog-hero-content xaaj-blog-fade">
-            <span className="xaaj-blog-kicker">The XAAJ Blog</span>
+            <span className="xaaj-blog-kicker">The WOODISTRY Blog</span>
             <h1>Beautiful things.<br />Thoughtfully lived.</h1>
             <p>Stories, inspiration and practical rituals for tables, homes and the everyday objects we choose to live with.</p>
           </div>
@@ -4692,7 +4617,7 @@ function BlogPage() {
           ) : (
             <div className="xaaj-blog-empty">
               <h2>No stories yet.</h2>
-              <p>New XAAJ stories will appear here soon.</p>
+              <p>New WOODISTRY stories will appear here soon.</p>
             </div>
           )}
         </div>
@@ -4722,13 +4647,11 @@ function BlogArticle({ slug }) {
           return
         }
 
-        const fallback = fallbackBlogPosts.find(item => item.slug === slug)
-        if (!cancelled) setPost(fallback || null)
+        if (!cancelled) setPost(null)
       } catch (error) {
         if (!cancelled) {
           console.error('Blog article load error:', error)
-          const fallback = fallbackBlogPosts.find(item => item.slug === slug)
-          setPost(fallback || null)
+          setPost(null)
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -4947,6 +4870,12 @@ function App() {
   const [ordersLoading, setOrdersLoading] = useState(false)
   const [ordersError, setOrdersError] = useState('')
   const [cancellingOrderId, setCancellingOrderId] = useState('')
+  const ordersSectionRef = useRef(null)
+
+  // Keep the newest order at the top of the account order history.
+  const sortedOrders = [...orders].sort((a, b) =>
+    new Date(b?.createdAt || 0).getTime() - new Date(a?.createdAt || 0).getTime()
+  )
 
   // ==========================================================
   // PRODUCT REVIEW / FEEDBACK STATE
@@ -5331,6 +5260,12 @@ function App() {
           'true'
         )
 
+        // Persist the checkout-selected payment method for the confirmation page.
+        window.sessionStorage.setItem(
+          'xaaj-last-payment-method',
+          'cod'
+        )
+
         window.sessionStorage.setItem(
           'xaaj-last-order',
           JSON.stringify(orderResult.data)
@@ -5380,8 +5315,8 @@ function App() {
         key: razorpayOrder.keyId,
         amount: razorpayOrder.amount,
         currency: razorpayOrder.currency || 'INR',
-        name: 'XAAJ',
-        description: 'XAAJ Store Order',
+        name: 'WOODISTRY',
+        description: 'WOODISTRY Store Order',
         order_id: razorpayOrder.id,
 
         prefill: {
@@ -5425,6 +5360,12 @@ function App() {
             window.sessionStorage.setItem(
               'xaaj-payment-success',
               'true'
+            )
+
+            // Save Razorpay only after the backend confirms payment verification.
+            window.sessionStorage.setItem(
+              'xaaj-last-payment-method',
+              'razorpay'
             )
 
             window.sessionStorage.setItem(
@@ -5567,9 +5508,18 @@ function App() {
       if (loggedInUser?.role === 'admin') {
         // Replace /account in browser history so
         // Back does not return to the customer account page.
+        window.sessionStorage.removeItem('woodistry-return-to-checkout')
         navigate('/admin', { replace: true })
       } else {
-        navigate('/', { replace: true })
+        const returnToCheckout =
+          window.sessionStorage.getItem('woodistry-return-to-checkout') === '1'
+
+        if (returnToCheckout) {
+          window.sessionStorage.removeItem('woodistry-return-to-checkout')
+          navigate('/checkout', { replace: true })
+        } else {
+          navigate('/', { replace: true })
+        }
       }
     } catch (err) {
       console.error('Login error:', err)
@@ -5612,8 +5562,20 @@ function App() {
       return
     }
 
-    if (registerPhone.replace(/\D/g, '').length < 7 || registerPhone.replace(/\D/g, '').length > 15) {
-      setRegisterError('Please enter a valid phone number, including area code.')
+    // Validate the national phone number separately from its country code.
+    const registerPhoneDigits = registerPhone.replace(/\D/g, '')
+    const registerCallingCodeDigits = registerCountryCode.replace(/\D/g, '')
+
+    if (
+      registerCallingCodeDigits === '91'
+        ? !/^[6-9]\d{9}$/.test(registerPhoneDigits)
+        : registerPhoneDigits.length < 7 || registerPhoneDigits.length > 15
+    ) {
+      setRegisterError(
+        registerCallingCodeDigits === '91'
+          ? 'Please enter a valid 10-digit Indian mobile number.'
+          : 'Please enter a valid phone number, including area code.'
+      )
       return
     }
 
@@ -5629,7 +5591,9 @@ function App() {
         name: registerName.trim(),
         email: registerEmail.trim(),
         password: registerPassword,
-        phone: `${registerCountryCode === '+1-CA' ? '+1' : registerCountryCode}${registerPhone.trim()}`,
+        // User.js stores phone numbers as digits only (10 to 15 digits).
+        // Include the country calling code without the "+" sign.
+        phone: `${registerCallingCodeDigits}${registerPhoneDigits}`,
         address: registerAddress.trim(),
         city: registerCity.trim(),
         state: registerState.trim(),
@@ -6089,7 +6053,6 @@ function App() {
   // ==========================================================
 
   if (path === '/checkout') {
-
     if (isAdminPreview) {
       return (
         <SimplePage
@@ -6097,18 +6060,13 @@ function App() {
           title="Checkout is disabled."
         >
           <p className="lead">
-            You are viewing the XAAJ storefront from the
+            You are viewing the WOODISTRY storefront from the
             Admin Live Store preview. Product purchasing,
             checkout and payment are disabled in this mode.
           </p>
-
           <Button
             to="/"
-            onClick={() => {
-              window.sessionStorage.removeItem(
-                'xaaj-admin-preview'
-              )
-            }}
+            onClick={() => window.sessionStorage.removeItem('xaaj-admin-preview')}
           >
             Back to store
           </Button>
@@ -6116,7 +6074,6 @@ function App() {
       )
     }
 
-    // Checkout requires login.
     if (!user) {
       return (
         <SimplePage
@@ -6124,194 +6081,212 @@ function App() {
           title="Please sign in to checkout."
         >
           <p className="lead">
-            Your cart is saved. Sign in to continue
-            securely with your order and saved address.
+            Your cart is saved. Sign in to continue securely with your order and saved address.
           </p>
-
-          <Button to="/account">
-            Sign in to continue
-          </Button>
+          <Button to="/account">Sign in to continue</Button>
         </SimplePage>
       )
     }
 
+    // Match the existing cart shipping calculation. This is presentation only;
+    // order totals and payment processing remain handled by the existing backend flow.
+    const checkoutSubtotal = Number(total) || 0
+    const checkoutShipping = checkoutSubtotal >= 1000 ? 0 : 99
+    const checkoutGrandTotal = checkoutSubtotal + checkoutShipping
+    const checkoutItemCount = cart.reduce((sum, item) => sum + (Number(item.qty) || 1), 0)
+
     return (
-      <SimplePage
-        eyebrow="Almost home"
-        title="Checkout"
-      >
-        <form
-          className="checkout-form"
-          onSubmit={handleCheckoutPayment}
-        >
+      <>
+        <Header />
+        <style>{`
+          .wood-checkout-page{background:#f5f2ec;min-height:70vh;padding:38px 24px 82px;color:#292823}
+          .wood-checkout-shell{width:min(1210px,100%);margin:0 auto}
+          .wood-checkout-breadcrumb{font:10px/1.5 var(--wood-sans);letter-spacing:.12em;text-transform:uppercase;color:#8b8174;margin:0 0 24px}
+          .wood-checkout-title{font:400 clamp(42px,5vw,66px)/1.04 var(--wood-serif);letter-spacing:-.045em;margin:0 0 30px;color:#292823}
+          .wood-checkout-layout{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(340px,.82fr);gap:24px;align-items:start}
+          .wood-checkout-panel{background:#fffdf9;border:1px solid #e7dfd4;border-radius:19px;box-shadow:0 15px 45px rgba(45,38,29,.045)}
+          .wood-checkout-delivery{padding:clamp(24px,3vw,38px)}
+          .wood-checkout-kicker{display:block;color:#9b7650;font:600 9px/1.5 var(--wood-sans);letter-spacing:.2em;text-transform:uppercase;margin-bottom:12px}
+          .wood-checkout-heading{font:400 clamp(29px,3vw,39px)/1.12 var(--wood-serif);letter-spacing:-.035em;margin:0;color:#302820}
+          .wood-checkout-description{font:400 12px/1.7 var(--wood-sans);color:#82796e;margin:9px 0 27px}
+          .wood-checkout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 14px}
+          .wood-checkout-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+          .wood-checkout-field.full{grid-column:1/-1}
+          .wood-checkout-field label{font:600 9px/1.4 var(--wood-sans);letter-spacing:.12em;text-transform:uppercase;color:#756b5f}
+          .wood-checkout-field input{box-sizing:border-box;width:100%;height:53px;padding:0 15px;border:1px solid #e2d9ce;border-radius:9px;background:#fffefd;color:#292823;font:400 13px var(--wood-sans);outline:none;transition:border-color .2s ease,box-shadow .2s ease}
+          .wood-checkout-field input::placeholder{color:#aaa196}
+          .wood-checkout-field input:focus{border-color:#9c7954;box-shadow:0 0 0 3px rgba(156,121,84,.10)}
+          .wood-checkout-side{display:grid;gap:18px}
+          .wood-checkout-summary{padding:25px 25px 23px}
+          .wood-checkout-summary-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+          .wood-checkout-count{display:inline-flex;align-items:center;justify-content:center;min-height:29px;padding:0 11px;border:1px solid #e8dfd3;border-radius:30px;color:#786d60;font:500 10px var(--wood-sans);white-space:nowrap}
+          .wood-checkout-items{display:grid;gap:15px;padding-bottom:20px;border-bottom:1px solid #e9e1d7}
+          .wood-checkout-item{display:grid;grid-template-columns:62px minmax(0,1fr) auto;align-items:center;gap:13px;min-width:0}
+          .wood-checkout-item-image{width:62px;height:68px;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:#f0ece5;color:#9c8c78}
+          .wood-checkout-item-image img{width:100%;height:100%;object-fit:cover;display:block}
+          .wood-checkout-item-copy{min-width:0;display:flex;flex-direction:column;gap:5px}
+          .wood-checkout-item-copy strong{font:600 12px/1.4 var(--wood-sans);color:#302820;overflow-wrap:anywhere}
+          .wood-checkout-item-copy small{font:400 10px/1.4 var(--wood-sans);color:#887e72}
+          .wood-checkout-item-price{font:600 12px/1.4 var(--wood-sans);white-space:nowrap;color:#302820}
+          .wood-checkout-totals{display:grid;gap:13px;padding-top:18px}
+          .wood-checkout-total-row{display:flex;justify-content:space-between;gap:16px;color:#786f64;font:400 12px/1.5 var(--wood-sans)}
+          .wood-checkout-total-row strong{color:#302820;font-weight:600}
+          .wood-checkout-total-row.grand{align-items:center;padding-top:16px;margin-top:3px;border-top:1px solid #e9e1d7;color:#302820;font-weight:600}
+          .wood-checkout-total-row.grand strong{font:600 23px/1.2 var(--wood-sans);letter-spacing:-.03em}
+          .wood-checkout-payment{padding:25px}
+          .wood-checkout-payment-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+          .wood-checkout-secure{display:inline-flex;align-items:center;gap:6px;color:#887b68;font:400 10px var(--wood-sans)}
+          .wood-checkout-payment-options{display:grid;gap:10px;margin-top:18px}
+          .wood-checkout-payment-option{display:grid;grid-template-columns:30px 39px minmax(0,1fr) auto;align-items:center;gap:11px;min-height:74px;padding:12px 14px;border:1px solid #e6ded3;border-radius:11px;background:#fff;cursor:pointer;transition:border-color .2s ease,background .2s ease,box-shadow .2s ease}
+          .wood-checkout-payment-option.selected{border-color:#a98259;background:#faf8f3;box-shadow:0 5px 18px rgba(88,65,39,.055)}
+          .wood-checkout-payment-option input{position:absolute;opacity:0;pointer-events:none}
+          .wood-checkout-radio{width:29px;height:29px;border:1px solid #c9b9a5;border-radius:50%;display:grid;place-items:center;background:#fff}
+          .wood-checkout-radio:after{content:'';width:9px;height:9px;border-radius:50%;background:transparent}
+          .wood-checkout-payment-option.selected .wood-checkout-radio{border-color:#302820;background:#302820}
+          .wood-checkout-payment-option.selected .wood-checkout-radio:after{background:#fff}
+          .wood-checkout-payment-icon{width:39px;height:39px;border:1px solid #eee5d9;border-radius:9px;display:grid;place-items:center;color:#9b7954;background:#fcfaf6}
+          .wood-checkout-payment-copy{display:flex;flex-direction:column;gap:5px;min-width:0}
+          .wood-checkout-payment-copy strong{font:600 12px/1.4 var(--wood-sans);color:#302820}
+          .wood-checkout-payment-copy small{font:400 10px/1.45 var(--wood-sans);color:#8a8074}
+          .wood-checkout-selected{color:#9b7650;font:600 8px var(--wood-sans);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+          .wood-checkout-error{margin:14px 0 0;padding:11px 13px;border:1px solid #f0d1cc;border-radius:8px;background:#fff7f5;color:#a33226;font:400 12px/1.55 var(--wood-sans)}
+          .wood-checkout-submit{width:100%;min-height:53px;margin-top:17px;padding:0 18px;border:1px solid #292823;border-radius:0;background:#292823;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:14px;font:600 11px var(--wood-sans);cursor:pointer;transition:background .2s ease,border-color .2s ease,opacity .2s ease}
+          .wood-checkout-submit:hover:not(:disabled){background:#514638;border-color:#514638}
+          .wood-checkout-submit:disabled{opacity:.62;cursor:wait}
+          .wood-checkout-trust{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 0;color:#8a8176;font:400 9px/1.5 var(--wood-sans);text-align:center}
+          .wood-checkout-empty{padding:30px 0;color:#82796e;font:400 12px/1.7 var(--wood-sans)}
+          @media(max-width:850px){.wood-checkout-page{padding:28px 18px 60px}.wood-checkout-layout{grid-template-columns:minmax(0,1fr);gap:17px}.wood-checkout-side{grid-row:2}.wood-checkout-summary{padding:23px}.wood-checkout-payment{padding:23px}}
+          @media(max-width:520px){.wood-checkout-page{padding:23px 13px 45px}.wood-checkout-title{font-size:44px;margin-bottom:22px}.wood-checkout-delivery{padding:23px 17px;border-radius:14px}.wood-checkout-summary,.wood-checkout-payment{padding:20px 17px;border-radius:14px}.wood-checkout-fields{grid-template-columns:minmax(0,1fr);gap:14px}.wood-checkout-field.full{grid-column:auto}.wood-checkout-field input{height:51px}.wood-checkout-heading{font-size:30px}.wood-checkout-payment-option{grid-template-columns:27px 35px minmax(0,1fr);gap:9px;padding:11px}.wood-checkout-payment-icon{width:35px;height:35px}.wood-checkout-selected{grid-column:3;justify-self:start;margin-top:-2px}.wood-checkout-item{grid-template-columns:55px minmax(0,1fr) auto;gap:10px}.wood-checkout-item-image{width:55px;height:61px}.wood-checkout-total-row.grand strong{font-size:21px}}
+          @media(prefers-reduced-motion:reduce){.wood-checkout-field input,.wood-checkout-payment-option,.wood-checkout-submit{transition:none}}
+        `}</style>
 
-          <input
-            value={checkoutEmail}
-            onChange={e => setCheckoutEmail(e.target.value)}
-            placeholder="Email address"
-            type="email"
-            autoComplete="email"
-            required
-          />
+        <main className="wood-checkout-page">
+          <div className="wood-checkout-shell">
+            <p className="wood-checkout-breadcrumb">WOODISTRY&nbsp; / &nbsp;CHECKOUT</p>
+            <h1 className="wood-checkout-title">Checkout</h1>
 
-          <input
-            value={checkoutName}
-            onChange={e => setCheckoutName(e.target.value)}
-            placeholder="Full name"
-            autoComplete="name"
-            required
-          />
+            <form className="wood-checkout-layout" onSubmit={handleCheckoutPayment}>
+              <section className="wood-checkout-panel wood-checkout-delivery" aria-labelledby="wood-checkout-delivery-title">
+                <span className="wood-checkout-kicker">01 / DELIVERY</span>
+                <h2 className="wood-checkout-heading" id="wood-checkout-delivery-title">Where should we send it?</h2>
+                <p className="wood-checkout-description">Please enter the details for your delivery.</p>
 
-          <input
-            value={checkoutPhone}
-            onChange={e =>
-              setCheckoutPhone(
-                e.target.value.replace(/\D/g, '').slice(0, 10)
-              )
-            }
-            placeholder="Phone number"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel"
-            required
-          />
+                <div className="wood-checkout-fields">
+                  <div className="wood-checkout-field full">
+                    <label htmlFor="checkout-email">Email address</label>
+                    <input id="checkout-email" value={checkoutEmail} onChange={e => setCheckoutEmail(e.target.value)} placeholder="Email address" type="email" autoComplete="email" required />
+                  </div>
+                  <div className="wood-checkout-field full">
+                    <label htmlFor="checkout-name">Full name</label>
+                    <input id="checkout-name" value={checkoutName} onChange={e => setCheckoutName(e.target.value)} placeholder="Full name" autoComplete="name" required />
+                  </div>
+                  <div className="wood-checkout-field full">
+                    <label htmlFor="checkout-phone">Phone number</label>
+                    <input id="checkout-phone" value={checkoutPhone} onChange={e => setCheckoutPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit phone number" type="tel" inputMode="numeric" autoComplete="tel" maxLength={10} required />
+                  </div>
+                  <div className="wood-checkout-field full">
+                    <label htmlFor="checkout-address">Street address</label>
+                    <input id="checkout-address" value={checkoutAddress} onChange={e => setCheckoutAddress(e.target.value)} placeholder="House number and street name" autoComplete="street-address" required />
+                  </div>
+                  <div className="wood-checkout-field">
+                    <label htmlFor="checkout-city">City</label>
+                    <input id="checkout-city" value={checkoutCity} onChange={e => setCheckoutCity(e.target.value)} placeholder="City" autoComplete="address-level2" required />
+                  </div>
+                  <div className="wood-checkout-field">
+                    <label htmlFor="checkout-state">State</label>
+                    <input id="checkout-state" value={checkoutState} onChange={e => setCheckoutState(e.target.value)} placeholder="State" autoComplete="address-level1" required />
+                  </div>
+                  <div className="wood-checkout-field full">
+                    <label htmlFor="checkout-pin">ZIP / Postal code</label>
+                    <input id="checkout-pin" value={checkoutPin} onChange={e => setCheckoutPin(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit PIN code" inputMode="numeric" autoComplete="postal-code" maxLength={6} required />
+                  </div>
+                </div>
+              </section>
 
-          <input
-            value={checkoutAddress}
-            onChange={e => setCheckoutAddress(e.target.value)}
-            placeholder="Full address"
-            autoComplete="street-address"
-            required
-          />
+              <aside className="wood-checkout-side" aria-label="Order and payment details">
+                <section className="wood-checkout-panel wood-checkout-summary" aria-labelledby="wood-checkout-summary-title">
+                  <div className="wood-checkout-summary-top">
+                    <div>
+                      <span className="wood-checkout-kicker">YOUR SELECTION</span>
+                      <h2 className="wood-checkout-heading" id="wood-checkout-summary-title">Order summary</h2>
+                    </div>
+                    <span className="wood-checkout-count">{checkoutItemCount} {checkoutItemCount === 1 ? 'item' : 'items'}</span>
+                  </div>
 
-          <div>
-            <input
-              value={checkoutCity}
-              onChange={e => setCheckoutCity(e.target.value)}
-              placeholder="City"
-              autoComplete="address-level2"
-              required
-            />
+                  {cart.length ? (
+                    <div className="wood-checkout-items">
+                      {cart.map((item, index) => {
+                        const itemName = item.name || item.title || 'WOODISTRY piece'
+                        const itemImage = productImageSource(item) || normalizeImageSource(item.image)
+                        const itemPrice = Number(item.price) || 0
+                        const itemQty = Number(item.qty) || 1
+                        return (
+                          <div className="wood-checkout-item" key={item.id || item._id || `${itemName}-${index}`}>
+                            <div className="wood-checkout-item-image">
+                              {itemImage ? <img src={itemImage} alt={itemName} loading="lazy" /> : <Package size={22} strokeWidth={1.25} />}
+                            </div>
+                            <div className="wood-checkout-item-copy">
+                              <strong>{itemName}</strong>
+                              <small>Qty: {itemQty}</small>
+                            </div>
+                            <strong className="wood-checkout-item-price">{money(itemPrice * itemQty)}</strong>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <p className="wood-checkout-empty">Your cart is empty. Please return to the shop to select a piece.</p>
+                  )}
 
-            <input
-              value={checkoutState}
-              onChange={e => setCheckoutState(e.target.value)}
-              placeholder="State"
-              autoComplete="address-level1"
-              required
-            />
+                  <div className="wood-checkout-totals">
+                    <div className="wood-checkout-total-row"><span>Subtotal</span><strong>{money(checkoutSubtotal)}</strong></div>
+                    <div className="wood-checkout-total-row"><span>Shipping</span><strong>{checkoutShipping === 0 ? 'Complimentary' : money(checkoutShipping)}</strong></div>
+                    <div className="wood-checkout-total-row grand"><span>Total</span><strong>{money(checkoutGrandTotal)}</strong></div>
+                  </div>
+                </section>
+
+                <section className="wood-checkout-panel wood-checkout-payment" aria-labelledby="wood-checkout-payment-title">
+                  <div className="wood-checkout-payment-head">
+                    <div>
+                      <span className="wood-checkout-kicker">02 / SECURE PAYMENT</span>
+                      <h2 className="wood-checkout-heading" id="wood-checkout-payment-title">Payment method</h2>
+                    </div>
+                    <span className="wood-checkout-secure"><ShieldCheck size={14} /> Secure</span>
+                  </div>
+
+                  <div className="wood-checkout-payment-options">
+                    <label className={`wood-checkout-payment-option${paymentMethod === 'razorpay' ? ' selected' : ''}`}>
+                      <input type="radio" name="paymentMethod" value="razorpay" checked={paymentMethod === 'razorpay'} onChange={() => setPaymentMethod('razorpay')} />
+                      <span className="wood-checkout-radio" aria-hidden="true" />
+                      <span className="wood-checkout-payment-icon"><ShieldCheck size={19} strokeWidth={1.5} /></span>
+                      <span className="wood-checkout-payment-copy"><strong>Online Payment</strong><small>Pay securely using Razorpay</small></span>
+                      {paymentMethod === 'razorpay' && <span className="wood-checkout-selected">Selected</span>}
+                    </label>
+
+                    <label className={`wood-checkout-payment-option${paymentMethod === 'cod' ? ' selected' : ''}`}>
+                      <input type="radio" name="paymentMethod" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} />
+                      <span className="wood-checkout-radio" aria-hidden="true" />
+                      <span className="wood-checkout-payment-icon"><Truck size={19} strokeWidth={1.5} /></span>
+                      <span className="wood-checkout-payment-copy"><strong>Cash on Delivery</strong><small>Pay when your order is delivered</small></span>
+                      {paymentMethod === 'cod' && <span className="wood-checkout-selected">Selected</span>}
+                    </label>
+                  </div>
+
+                  {paymentError && <p className="wood-checkout-error" role="alert">{paymentError}</p>}
+
+                  <button type="submit" className="wood-checkout-submit" disabled={paymentLoading || !cart.length}>
+                    <span>{paymentLoading ? paymentMethod === 'cod' ? 'Placing order...' : 'Opening Razorpay...' : paymentMethod === 'cod' ? 'Place order' : 'Pay securely'}</span>
+                    {!paymentLoading && <ArrowRight size={16} />}
+                  </button>
+                  <p className="wood-checkout-trust"><ShieldCheck size={13} /> Your information is protected and your payment is processed securely.</p>
+                </section>
+              </aside>
+            </form>
           </div>
-
-          <input
-            value={checkoutPin}
-            onChange={e =>
-              setCheckoutPin(
-                e.target.value.replace(/\D/g, '').slice(0, 6)
-              )
-            }
-            placeholder="PIN code"
-            inputMode="numeric"
-            autoComplete="postal-code"
-            required
-          />
-
-          {/* ==========================================================
-              PAYMENT METHOD
-          ========================================================== */}
-
-          <div className="checkout-payment-method">
-
-            <h3>
-              Payment Method
-            </h3>
-
-            {/* Online Payment */}
-            <label
-              className={`payment-option ${
-                paymentMethod === 'razorpay'
-                  ? 'selected'
-                  : ''
-              }`}
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="razorpay"
-                checked={
-                  paymentMethod === 'razorpay'
-                }
-                onChange={() =>
-                  setPaymentMethod('razorpay')
-                }
-              />
-
-              <span>
-                <strong>
-                  Online Payment
-                </strong>
-
-                <small>
-                  Pay securely using Razorpay
-                </small>
-              </span>
-            </label>
-
-            {/* Cash on Delivery */}
-            <label
-              className={`payment-option ${
-                paymentMethod === 'cod'
-                  ? 'selected'
-                  : ''
-              }`}
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="cod"
-                checked={
-                  paymentMethod === 'cod'
-                }
-                onChange={() =>
-                  setPaymentMethod('cod')
-                }
-              />
-
-              <span>
-                <strong>
-                  Cash on Delivery
-                </strong>
-
-                <small>
-                  Pay when your order is delivered
-                </small>
-              </span>
-            </label>
-
-          </div>
-
-          {paymentError && (
-            <p style={{ color: '#b42318', margin: '0' }}>
-              {paymentError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="button"
-            disabled={paymentLoading}
-          >
-            {paymentLoading
-              ? paymentMethod === 'cod'
-                ? 'Placing Order...'
-                : 'Opening Razorpay...'
-              : paymentMethod === 'cod'
-                ? 'Place Order - COD'
-                : 'Pay securely'}
-            <ArrowRight size={15} />
-          </button>
-
-        </form>
-      </SimplePage>
+        </main>
+        <Newsletter />
+        <Footer />
+      </>
     )
   }
 
@@ -6320,30 +6295,276 @@ function App() {
   // ==========================================================
 
   if (path === '/order-confirmation') {
-    return (
-      <SimplePage
-        eyebrow="Thank you"
-        title="Your order is on its way."
-      >
-        <p className="lead">
-          We have sent a confirmation to your email.
-          Your pieces will be carefully packed
-          and dispatched soon.
-        </p>
+    // Read the order saved by the existing COD / verified Razorpay flow.
+    // This is display-only: it does not change payment or order creation.
+    let confirmationOrder = null
+    try {
+      confirmationOrder = JSON.parse(
+        window.sessionStorage.getItem('xaaj-last-order') || 'null'
+      )
+    } catch (error) {
+      console.warn('Unable to read the last order details:', error)
+    }
 
-        <Button to="/shop">
-          Continue shopping
-        </Button>
-      </SimplePage>
+    const orderRecord = confirmationOrder?.order || confirmationOrder?.data || confirmationOrder || {}
+    const orderReference =
+      orderRecord.orderNumber ||
+      orderRecord.orderId ||
+      orderRecord._id ||
+      orderRecord.id ||
+      orderRecord.reference ||
+      ''
+    // Prefer the method explicitly saved after successful order/payment handling.
+    // API responses can omit paymentMethod, so do not rely on that field alone.
+    let savedPaymentMethod = ''
+    try {
+      savedPaymentMethod = String(
+        window.sessionStorage.getItem('xaaj-last-payment-method') || ''
+      ).toLowerCase()
+    } catch (error) {
+      console.warn('Unable to read the saved payment method:', error)
+    }
+
+    const confirmedPaymentMethod = String(
+      savedPaymentMethod ||
+      orderRecord.paymentMethod ||
+      orderRecord.payment?.method ||
+      orderRecord.paymentType ||
+      orderRecord.paymentMode ||
+      ''
+    ).toLowerCase()
+
+    const paymentLabel = confirmedPaymentMethod.includes('cod') || confirmedPaymentMethod.includes('cash')
+      ? 'Cash on Delivery selected'
+      : confirmedPaymentMethod.includes('razor') || confirmedPaymentMethod.includes('online')
+        ? 'Online Payment successful'
+        : 'Payment method unavailable'
+
+    return (
+      <>
+        <Header />
+        <style>{`
+          .wood-order-success-page {
+            min-height: 620px;
+            padding: clamp(58px, 7vw, 94px) 22px 86px;
+            background: #f6f3ed;
+            color: #292823;
+            overflow: hidden;
+          }
+          .wood-order-success-shell {
+            width: min(100%, 820px);
+            margin: 0 auto;
+            text-align: center;
+          }
+          .wood-order-success-eyebrow {
+            display: inline-block;
+            margin: 0 0 18px;
+            color: #a64c32;
+            font: 600 10px/1.5 Arial, sans-serif;
+            letter-spacing: .25em;
+            text-transform: uppercase;
+            animation: wood-order-rise .65s .05s both;
+          }
+          .wood-order-success-title {
+            margin: 0 auto 26px;
+            max-width: 820px;
+            font: 400 clamp(42px, 6.3vw, 76px)/1.04 Georgia, 'Times New Roman', serif;
+            letter-spacing: -.045em;
+            color: #292823;
+            animation: wood-order-rise .7s .12s both;
+          }
+          .wood-order-success-card {
+            width: min(100%, 686px);
+            margin: 0 auto;
+            padding: clamp(32px, 5vw, 54px) clamp(20px, 5vw, 44px) 38px;
+            border: 1px solid #e8dfd2;
+            border-radius: 3px;
+            background: rgba(255, 253, 249, .88);
+            box-shadow: 0 22px 65px rgba(53, 43, 30, .055);
+            animation: wood-order-card-in .85s .2s both;
+          }
+          .wood-order-check-wrap {
+            position: relative;
+            display: grid;
+            width: 112px;
+            height: 112px;
+            margin: 0 auto 28px;
+            place-items: center;
+          }
+          .wood-order-check-wrap::before,
+          .wood-order-check-wrap::after {
+            position: absolute;
+            inset: 0;
+            border: 1px solid rgba(174, 130, 73, .18);
+            border-radius: 50%;
+            content: '';
+            animation: wood-order-ring 2.8s ease-out infinite;
+          }
+          .wood-order-check-wrap::after { animation-delay: .8s; }
+          .wood-order-check-circle {
+            z-index: 1;
+            display: grid;
+            width: 78px;
+            height: 78px;
+            place-items: center;
+            border: 1px solid #c79a5b;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #fffdf8, #f2eadb);
+            color: #9c7138;
+            box-shadow: 0 8px 25px rgba(133, 99, 52, .1);
+            animation: wood-order-check-pop .65s .55s cubic-bezier(.2,.8,.2,1) both;
+          }
+          .wood-order-check-circle svg {
+            width: 31px;
+            height: 31px;
+            stroke-width: 1.5;
+            stroke-dasharray: 42;
+            stroke-dashoffset: 42;
+            animation: wood-order-draw .65s 1s ease forwards;
+          }
+          .wood-order-card-kicker {
+            margin: 0 0 13px;
+            color: #a47745;
+            font: 600 9px/1.5 Arial, sans-serif;
+            letter-spacing: .2em;
+            text-transform: uppercase;
+          }
+          .wood-order-card-copy {
+            max-width: 510px;
+            margin: 0 auto 27px;
+            color: #776d61;
+            font: 400 clamp(15px, 1.5vw, 17px)/1.75 Georgia, 'Times New Roman', serif;
+          }
+          .wood-order-status {
+            display: flex;
+            min-height: 52px;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 9px 12px;
+            padding: 13px 16px;
+            border: 1px solid #e9e0d4;
+            background: #fffefa;
+            color: #665b4d;
+            font: 500 11px/1.5 Arial, sans-serif;
+          }
+          .wood-order-status-dot {
+            width: 8px;
+            height: 8px;
+            flex: 0 0 8px;
+            border-radius: 50%;
+            background: #789477;
+            box-shadow: 0 0 0 4px rgba(120, 148, 119, .12);
+          }
+          .wood-order-status strong { color: #514638; font-weight: 700; }
+          .wood-order-status-divider { width: 1px; height: 15px; background: #e4dbcf; }
+          .wood-order-reference {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 7px;
+            margin: 18px 0 0;
+            color: #918474;
+            font: 500 10px/1.6 Arial, sans-serif;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+          }
+          .wood-order-reference-value {
+            color: #746858;
+            font: 500 10px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+            letter-spacing: .015em;
+            text-transform: none;
+            overflow-wrap: anywhere;
+          }
+          .wood-order-success-action {
+            display: flex;
+            justify-content: center;
+            margin-top: 27px;
+            animation: wood-order-rise .65s .6s both;
+          }
+          .wood-order-success-action .button { display: inline-flex; align-items: center; gap: 18px; }
+          @keyframes wood-order-rise {
+            from { opacity: 0; transform: translateY(18px); }
+            to { opacity: 1; transform: translateY(0); }
+          }
+          @keyframes wood-order-card-in {
+            from { opacity: 0; transform: translateY(24px) scale(.985); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+          }
+          @keyframes wood-order-check-pop {
+            0% { opacity: 0; transform: scale(.55); }
+            75% { opacity: 1; transform: scale(1.08); }
+            100% { opacity: 1; transform: scale(1); }
+          }
+          @keyframes wood-order-draw { to { stroke-dashoffset: 0; } }
+          @keyframes wood-order-ring {
+            0% { opacity: .65; transform: scale(.72); }
+            100% { opacity: 0; transform: scale(1.28); }
+          }
+          @media (max-width: 600px) {
+            .wood-order-success-page { min-height: 0; padding: 54px 17px 64px; }
+            .wood-order-success-title { margin-bottom: 22px; font-size: clamp(39px, 11vw, 55px); }
+            .wood-order-success-card { padding: 32px 18px 28px; }
+            .wood-order-check-wrap { width: 98px; height: 98px; margin-bottom: 24px; }
+            .wood-order-check-circle { width: 68px; height: 68px; }
+            .wood-order-status { gap: 8px; }
+            .wood-order-status-divider { display: none; }
+            .wood-order-success-action .button { width: 100%; justify-content: center; }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .wood-order-success-page *, .wood-order-success-page *::before, .wood-order-success-page *::after {
+              animation-duration: .01ms !important;
+              animation-iteration-count: 1 !important;
+              scroll-behavior: auto !important;
+            }
+          }
+        `}</style>
+        <main className="wood-order-success-page">
+          <section className="wood-order-success-shell" aria-labelledby="wood-order-success-title">
+            <p className="wood-order-success-eyebrow">Order successfully placed</p>
+            <h1 className="wood-order-success-title" id="wood-order-success-title">Your order is confirmed.</h1>
+            <div className="wood-order-success-card">
+              <div className="wood-order-check-wrap" aria-hidden="true">
+                <span className="wood-order-check-circle"><Check /></span>
+              </div>
+              <p className="wood-order-card-kicker">A beautiful choice, beautifully confirmed</p>
+              <p className="wood-order-card-copy">
+                Thank you for choosing WOODISTRY. We have received your order
+                and our team will take care of the details from here.
+              </p>
+              <div className="wood-order-status" role="status">
+                <span className="wood-order-status-dot" />
+                <strong>Order placed successfully</strong>
+                <span className="wood-order-status-divider" />
+                <span>{paymentLabel}</span>
+              </div>
+              {orderReference && (
+                <p className="wood-order-reference">
+                  <span>Order reference</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="wood-order-reference-value">{orderReference}</span>
+                </p>
+              )}
+            </div>
+            <div className="wood-order-success-action">
+              <Button to="/shop">
+                Continue shopping <ArrowRight size={16} />
+              </Button>
+            </div>
+          </section>
+        </main>
+        <Newsletter />
+        <Footer />
+      </>
     )
   }
 
   // ==========================================================
-  // EMAIL VERIFICATION
+  // EMAIL VERIFICATION — CENTERED OTP POPUP
   // ==========================================================
 
   if (path === '/verify-email') {
-
     const queryEmail =
       new URLSearchParams(location.search).get('email') || ''
 
@@ -6351,83 +6572,207 @@ function App() {
       otpEmail || queryEmail
 
     return (
-      <SimplePage
-        eyebrow="Email verification"
-        title="Verify your email."
-      >
-        <p className="lead">
-          Enter the 6-digit OTP sent to{' '}
-          <strong>{verificationEmail || 'your email'}</strong>.
-          The OTP is valid for 10 minutes.
-        </p>
-
-        <form
-          className="checkout-form"
-          onSubmit={handleVerifyEmail}
+      <>
+        <Header />
+        <main
+          className="wood-otp-page"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99999,
+            display: 'grid',
+            placeItems: 'center',
+            padding: '24px 20px',
+            background: 'rgba(35, 32, 28, .48)',
+            backdropFilter: 'blur(5px)'
+          }}
         >
-
-          <input
-            value={verificationEmail}
-            onChange={e => {
-              setOtpEmail(e.target.value)
-            }}
-            type="email"
-            placeholder="Email address"
-            autoComplete="email"
-            required
-          />
-
-          <input
-            value={otp}
-            onChange={e =>
-              setOtp(
-                e.target.value.replace(/\D/g, '').slice(0, 6)
-              )
+          <style>{`
+            .wood-otp-backdrop {
+              width: 100%;
+              min-height: 0;
+              display: grid;
+              place-items: center;
             }
-            placeholder="6-digit OTP"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            required
-          />
+            .wood-otp-dialog {
+              position: relative;
+              width: min(100%, 490px);
+              padding: 42px 40px 36px;
+              background: #fffdf9;
+              border: 1px solid #e7dfd4;
+              box-shadow: 0 24px 80px rgba(39, 34, 27, .13);
+              color: #292824;
+              animation: wood-otp-enter .28s ease both;
+            }
+            @keyframes wood-otp-enter {
+              from { opacity: 0; transform: translateY(12px) scale(.985); }
+              to { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            .wood-otp-kicker {
+              display: block;
+              margin-bottom: 13px;
+              color: #a64c32;
+              font: 600 10px/1.4 Arial, sans-serif;
+              letter-spacing: .22em;
+              text-transform: uppercase;
+            }
+            .wood-otp-title {
+              margin: 0;
+              font: 400 clamp(32px, 5vw, 43px)/1.08 Georgia, 'Times New Roman', serif;
+              letter-spacing: -.035em;
+            }
+            .wood-otp-description {
+              margin: 14px 0 25px;
+              color: #716d65;
+              font-size: 14px;
+              line-height: 1.75;
+              overflow-wrap: anywhere;
+            }
+            .wood-otp-email { color: #292824; font-weight: 600; }
+            .wood-otp-input {
+              box-sizing: border-box;
+              width: 100%;
+              height: 58px;
+              padding: 12px 16px;
+              border: 1px solid #dcd4c8;
+              border-radius: 0;
+              background: #fff;
+              color: #292824;
+              font: 500 22px/1 Arial, sans-serif;
+              letter-spacing: .42em;
+              text-align: center;
+              outline: none;
+              transition: border-color .2s, box-shadow .2s;
+            }
+            .wood-otp-input:focus {
+              border-color: #806344;
+              box-shadow: 0 0 0 3px rgba(128, 99, 68, .10);
+            }
+            .wood-otp-error, .wood-otp-message {
+              margin: 12px 0 0;
+              font-size: 12px;
+              line-height: 1.5;
+            }
+            .wood-otp-error { color: #b42318; }
+            .wood-otp-message { color: #55734e; }
+            .wood-otp-submit {
+              width: 100%;
+              min-height: 52px;
+              margin-top: 20px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 12px;
+              border: 1px solid #292824;
+              background: #292824;
+              color: #fff;
+              font-size: 12px;
+              font-weight: 600;
+              cursor: pointer;
+              transition: background .2s, opacity .2s;
+            }
+            .wood-otp-submit:hover:not(:disabled) { background: #514638; }
+            .wood-otp-submit:disabled { cursor: wait; opacity: .65; }
+            .wood-otp-resend {
+              width: 100%;
+              min-height: 46px;
+              margin-top: 9px;
+              border: 1px solid transparent;
+              background: transparent;
+              color: #514638;
+              font-size: 12px;
+              font-weight: 600;
+              cursor: pointer;
+            }
+            .wood-otp-resend:disabled { cursor: wait; opacity: .55; }
+            .wood-otp-back-link {
+              display: block;
+              margin: 15px auto 0;
+              padding: 0;
+              border: 0;
+              background: transparent;
+              color: #777168;
+              font-size: 11px;
+              text-align: center;
+              text-decoration: underline;
+              text-underline-offset: 3px;
+              cursor: pointer;
+            }
+            @media (max-width: 520px) {
+              .wood-otp-page { padding: 18px 16px !important; }
+              .wood-otp-dialog { padding: 34px 23px 27px; }
+              .wood-otp-title { font-size: 34px; }
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .wood-otp-dialog { animation: none; }
+            }
+          `}</style>
 
-          {otpError && (
-            <p style={{ color: '#b42318', margin: '0' }}>
-              {otpError}
-            </p>
-          )}
+          <section className="wood-otp-backdrop" aria-label="Email verification">
+            <div
+              className="wood-otp-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="wood-otp-title"
+            >
+              <span className="wood-otp-kicker">WOODISTRY · ACCOUNT SECURITY</span>
+              <h1 className="wood-otp-title" id="wood-otp-title">Verify your email.</h1>
+              <p className="wood-otp-description">
+                Enter the 6-digit code we sent to{' '}
+                <span className="wood-otp-email">
+                  {verificationEmail || 'your email address'}
+                </span>.
+                {' '}The code is valid for 10 minutes.
+              </p>
 
-          {otpMessage && (
-            <p style={{ margin: '0' }}>
-              {otpMessage}
-            </p>
-          )}
+              <form onSubmit={handleVerifyEmail}>
+                <input
+                  className="wood-otp-input"
+                  value={otp}
+                  onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="••••••"
+                  aria-label="6-digit verification code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  required
+                  autoFocus
+                />
 
-          <button
-            type="submit"
-            className="button"
-            disabled={otpLoading}
-          >
-            {otpLoading
-              ? 'Verifying...'
-              : 'Verify email'}
-            <ArrowRight size={15} />
-          </button>
+                {otpError && <p className="wood-otp-error" role="alert">{otpError}</p>}
+                {otpMessage && <p className="wood-otp-message" role="status">{otpMessage}</p>}
 
-          <button
-            type="button"
-            className="button button-light"
-            onClick={handleResendOtp}
-            disabled={otpResending}
-          >
-            {otpResending
-              ? 'Sending OTP...'
-              : 'Resend OTP'}
-            <ArrowRight size={15} />
-          </button>
+                <button
+                  type="submit"
+                  className="wood-otp-submit"
+                  disabled={otpLoading || otp.length !== 6}
+                >
+                  {otpLoading ? 'Verifying...' : 'Verify email'}
+                  {!otpLoading && <ArrowRight size={16} />}
+                </button>
 
-        </form>
-      </SimplePage>
+                <button
+                  type="button"
+                  className="wood-otp-resend"
+                  onClick={handleResendOtp}
+                  disabled={otpResending}
+                >
+                  {otpResending ? 'Sending a new code...' : 'Didn’t receive the code? Resend OTP'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                className="wood-otp-back-link"
+                onClick={() => navigate('/account', { replace: true })}
+              >
+                Back to sign in
+              </button>
+            </div>
+          </section>
+        </main>
+      </>
     )
   }
 
@@ -6664,7 +7009,8 @@ function App() {
       .wood-auth-page{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(460px,.82fr);background:#f7f5f0;color:#28251f}
       .wood-auth-visual{position:relative;min-height:100vh;overflow:hidden;background:#39291c}
       .wood-auth-visual:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,14,.18),rgba(18,17,14,.02) 35%,rgba(18,17,14,.72))}
-      .wood-auth-visual img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+      .wood-auth-visual .wood-auth-visual-image{position:absolute;z-index:0;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center;opacity:1;visibility:visible}
+      .wood-auth-visual:after{z-index:0;pointer-events:none}
       .wood-auth-brand{position:absolute;z-index:1;top:42px;left:clamp(24px,5vw,76px);color:#fff;text-decoration:none;font-family:Georgia,serif;font-size:24px;letter-spacing:.24em}
       .wood-auth-brand small{display:block;margin-top:10px;font:9px/1.5 Arial,sans-serif;letter-spacing:.24em;text-transform:uppercase}
       .wood-auth-story{position:absolute;z-index:1;left:clamp(24px,5vw,76px);right:34px;bottom:clamp(42px,9vh,100px);color:#fff}
@@ -6710,11 +7056,13 @@ function App() {
 
     const authVisual = (
       <div className="wood-auth-visual">
-        <WoodistryImage
-          className="wood-auth-visual-image-shell"
-          imageClassName="wood-auth-visual-image"
-          src=""
-          alt="Warm, sunlit living room with natural wood furniture"
+        <img
+          className="wood-auth-visual-image"
+          src="/woodistry-login.png"
+          alt="Premium minimalist WOODISTRY interior with a beige lounge chair and walnut furniture"
+          loading="lazy"
+          decoding="async"
+          fetchPriority="low"
         />
         <Link to="/" className="wood-auth-brand">
           WOODISTRY
@@ -6742,7 +7090,7 @@ if (path === '/account') {
     if (user) {
       return (
         <SimplePage
-          eyebrow="Your XAAJ account"
+          eyebrow="Your WOODISTRY account"
           title={`Welcome, ${user.name || 'Customer'}.`}
         >
           <p className="lead">
@@ -6850,9 +7198,9 @@ if (path === '/account') {
               type="button"
               className="button button-light xaaj-account-action xaaj-account-action-light"
               onClick={() => {
-                window.scrollTo({
-                  top: document.body.scrollHeight,
-                  behavior: 'smooth'
+                ordersSectionRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start'
                 })
               }}
             >
@@ -6873,10 +7221,12 @@ if (path === '/account') {
           </div>
 
           <div
+            ref={ordersSectionRef}
             style={{
               marginTop: '40px',
               paddingTop: '28px',
-              borderTop: '1px solid rgba(0,0,0,.12)'
+              borderTop: '1px solid rgba(0,0,0,.12)',
+              scrollMarginTop: '100px'
             }}
           >
             <span className="eyebrow">
@@ -6888,7 +7238,7 @@ if (path === '/account') {
                 My Orders
               </h2>
               <span className="xaaj-orders-count">
-                {orders.length} {orders.length === 1 ? 'Order' : 'Orders'}
+                {sortedOrders.length} {sortedOrders.length === 1 ? 'Order' : 'Orders'}
               </span>
             </div>
 
@@ -6904,14 +7254,14 @@ if (path === '/account') {
 
             {!ordersLoading &&
               !ordersError &&
-              orders.length === 0 && (
+              sortedOrders.length === 0 && (
                 <p>
                   You haven't placed any orders yet.
                 </p>
               )}
 
             {!ordersLoading &&
-              orders.length > 0 && (
+              sortedOrders.length > 0 && (
                 <>
                   <style>{`
                     .xaaj-account-actions {
@@ -7062,6 +7412,81 @@ if (path === '/account') {
                       font-size: 13px;
                       font-weight: 600;
                       text-transform: capitalize;
+                    }
+
+                    .xaaj-order-products {
+                      display: grid;
+                      gap: 10px;
+                      margin-top: 17px;
+                      padding: 15px;
+                      border: 1px solid rgba(41,40,37,.08);
+                      border-radius: 15px;
+                      background: rgba(255,255,255,.72);
+                    }
+
+                    .xaaj-order-products-heading {
+                      margin: 0 0 2px;
+                      color: #77736b;
+                      font-size: 10px;
+                      font-weight: 700;
+                      letter-spacing: .12em;
+                      text-transform: uppercase;
+                    }
+
+                    .xaaj-order-product {
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      min-width: 0;
+                      padding-top: 10px;
+                      border-top: 1px solid rgba(41,40,37,.07);
+                    }
+
+                    .xaaj-order-product img,
+                    .xaaj-order-product-placeholder {
+                      width: 64px;
+                      height: 68px;
+                      flex: 0 0 64px;
+                      border-radius: 9px;
+                      object-fit: cover;
+                      background: #f0ece5;
+                    }
+
+                    .xaaj-order-product-placeholder {
+                      display: grid;
+                      place-items: center;
+                      color: #77736b;
+                      font-size: 8px;
+                      letter-spacing: .1em;
+                    }
+
+                    .xaaj-order-product-info {
+                      flex: 1;
+                      min-width: 0;
+                    }
+
+                    .xaaj-order-product-info strong {
+                      display: block;
+                      overflow-wrap: anywhere;
+                      color: #292823;
+                      font-size: 13px;
+                      line-height: 1.45;
+                    }
+
+                    .xaaj-order-product-info small {
+                      display: block;
+                      margin-top: 5px;
+                      color: #77736b;
+                      font-size: 11px;
+                      line-height: 1.5;
+                    }
+
+                    .xaaj-order-product-price {
+                      flex: 0 0 auto;
+                      color: #292823;
+                      font-size: 12px;
+                      font-weight: 700;
+                      white-space: nowrap;
                     }
 
                     .xaaj-order-summary {
@@ -7276,7 +7701,7 @@ if (path === '/account') {
                   `}</style>
 
                   <div className="xaaj-orders-grid">
-                    {orders.map(order => {
+                    {sortedOrders.map((order, orderIndex) => {
                       const orderId = order._id || order.id
                       const subtotal = Number(order.subtotal || 0)
                       const shippingFee =
@@ -7344,6 +7769,59 @@ if (path === '/account') {
                             </div>
                           </div>
 
+                          {Array.isArray(order.items) && order.items.length > 0 && (
+                            <div className="xaaj-order-products">
+                              <p className="xaaj-order-products-heading">Products in this order</p>
+                              {order.items.map((item, itemIndex) => {
+                                const itemProduct = item?.product && typeof item.product === 'object'
+                                  ? item.product
+                                  : {}
+                                const itemName =
+                                  item?.name || itemProduct?.name || item?.title || 'Product'
+                                const itemImage = normalizeImageSource(
+                                  item?.image || item?.imageUrl || item?.productImage ||
+                                  itemProduct?.image || itemProduct?.imageUrl ||
+                                  itemProduct?.thumbnail || itemProduct?.images
+                                )
+                                const quantity = Math.max(1, Number(item?.quantity || item?.qty || 1))
+                                const unitPrice = Number(
+                                  item?.price ?? item?.unitPrice ?? itemProduct?.price ?? 0
+                                )
+                                const lineTotal = Number(
+                                  item?.total ?? item?.subtotal ?? unitPrice * quantity
+                                )
+
+                                return (
+                                  <div
+                                    className="xaaj-order-product"
+                                    key={`${orderId}-${item?.product?._id || item?.product || itemIndex}`}
+                                  >
+                                    {itemImage ? (
+                                      <img
+                                        src={itemImage}
+                                        alt={itemName}
+                                        loading="lazy"
+                                        decoding="async"
+                                      />
+                                    ) : (
+                                      <div className="xaaj-order-product-placeholder">WOODISTRY</div>
+                                    )}
+                                    <div className="xaaj-order-product-info">
+                                      <strong>{itemName}</strong>
+                                      <small>
+                                        Qty: {quantity}
+                                        {item?.variant || item?.size ? ` · ${item.variant || item.size}` : ''}
+                                      </small>
+                                    </div>
+                                    <span className="xaaj-order-product-price">
+                                      {money(lineTotal)}
+                                    </span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+
                           <div className="xaaj-order-summary">
                             <div className="xaaj-order-summary-row">
                               <span>Subtotal</span>
@@ -7410,9 +7888,9 @@ if (path === '/account') {
                                   <div className="xaaj-feedback-item" key={`${orderId}-${item.product || itemIndex}`}>
                                     <div className="xaaj-feedback-product">
                                       {item.image ? (
-                                        <img src={item.image} alt={item.name || 'Product'} />
+                                        <img src={item.image} alt={item.name || 'Product'}  loading="lazy" decoding="async" fetchPriority="low" />
                                       ) : (
-                                        <div className="xaaj-feedback-placeholder">XAAJ</div>
+                                        <div className="xaaj-feedback-placeholder">WOODISTRY</div>
                                       )}
                                       <div>
                                         <strong>{item.name || 'Product'}</strong>
@@ -7688,7 +8166,7 @@ if (path === '/account') {
         title: 'How long does delivery take?',
         content: (
           <>
-            <p>Because every XAAJ piece is handmade, hand-glazed and individually quality-checked, please allow a short window to prepare your order with care before it ships.</p>
+            <p>Because every WOODISTRY piece is handmade, hand-glazed and individually quality-checked, please allow a short window to prepare your order with care before it ships.</p>
             <ul>
               <li><strong>In-stock items:</strong> Dispatched within 2–4 business days of order confirmation and payment realisation.</li>
               <li><strong>Made-to-order / pre-order collections:</strong> Dispatch timelines are specified on the product page, typically 2–4 weeks.</li>
@@ -7710,7 +8188,7 @@ if (path === '/account') {
               <li><strong>Below $99.99:</strong> Shipping charge calculated at checkout.</li>
               <li><strong>Express / Priority:</strong> Available at checkout for eligible pin codes and products; charges are dynamically calculated.</li>
             </ul>
-            <p>Express or priority delivery may not be available for fragile, oversized or heavy items. Express timelines are estimates and can be affected by courier delays, weather, regional restrictions, strikes and other events beyond XAAJ's reasonable control.</p>
+            <p>Express or priority delivery may not be available for fragile, oversized or heavy items. Express timelines are estimates and can be affected by courier delays, weather, regional restrictions, strikes and other events beyond WOODISTRY's reasonable control.</p>
           </>
         )
       },
@@ -7739,7 +8217,7 @@ if (path === '/account') {
       {
         title: 'How do I track my order?',
         content: (
-          <p>Once dispatched, a tracking link will be shared via email/SMS/WhatsApp. You may also track your order by logging into your XAAJ account or by contacting us with your order number.</p>
+          <p>Once dispatched, a tracking link will be shared via email/SMS/WhatsApp. You may also track your order by logging into your WOODISTRY account or by contacting us with your order number.</p>
         )
       },
       {
@@ -7748,7 +8226,7 @@ if (path === '/account') {
           <>
             <ul>
               <li>If delivery fails due to an incorrect/incomplete address or recipient unavailability, the courier partner will typically make up to 2–3 re-attempts before returning the shipment.</li>
-              <li>Shipments returned as undeliverable through no fault of XAAJ may be re-shipped at an additional delivery charge, or refunded after deducting original outbound and return shipping costs, at XAAJ's discretion.</li>
+              <li>Shipments returned as undeliverable through no fault of WOODISTRY may be re-shipped at an additional delivery charge, or refunded after deducting original outbound and return shipping costs, at WOODISTRY's discretion.</li>
               <li>Please ensure your shipping address, pin code and phone number are accurate at checkout.</li>
             </ul>
           </>
@@ -7779,7 +8257,7 @@ if (path === '/account') {
         policy
         eyebrow="Shipping Policy"
         title="Shipping made simple."
-        intro="We carefully pack every XAAJ order and deliver across India."
+        intro="We carefully pack every WOODISTRY order and deliver across India."
         effectiveDate="12/09/2026"
       >
         <PolicyAccordion sections={sections} />
@@ -7833,13 +8311,13 @@ if (path === '/account') {
       {
         title: 'Do you offer change-of-mind returns?',
         content: (
-          <p>For ready-to-ship, unused products in original condition and packaging, XAAJ <strong>[offers / does not offer]</strong> change-of-mind returns within <strong>[7]</strong> days of delivery. Where offered, return shipping costs are borne by the customer, and the item will be inspected before a refund or store credit is issued. Qualifying items should be stated clearly on the product page.</p>
+          <p>For ready-to-ship, unused products in original condition and packaging, WOODISTRY <strong>[offers / does not offer]</strong> change-of-mind returns within <strong>[7]</strong> days of delivery. Where offered, return shipping costs are borne by the customer, and the item will be inspected before a refund or store credit is issued. Qualifying items should be stated clearly on the product page.</p>
         )
       },
       {
         title: 'Are handmade variations considered defects?',
         content: (
-          <p>XAAJ products are handmade using traditional techniques. Minor irregularities in shape, glaze pooling, colour depth, surface texture or size are intentional characteristics of handcrafted ceramics and are not treated as manufacturing defects.</p>
+          <p>WOODISTRY products are handmade using traditional techniques. Minor irregularities in shape, glaze pooling, colour depth, surface texture or size are intentional characteristics of handcrafted ceramics and are not treated as manufacturing defects.</p>
         )
       },
       {
@@ -7858,15 +8336,15 @@ if (path === '/account') {
       {
         title: 'Can I get a replacement instead of a refund?',
         content: (
-          <p>For damaged, defective or wrongly delivered items, XAAJ may, at the customer's choice and subject to stock availability, offer a free replacement instead of a refund. If the item is out of stock, a full refund or store credit valid for 12 months will be offered.</p>
+          <p>For damaged, defective or wrongly delivered items, WOODISTRY may, at the customer's choice and subject to stock availability, offer a free replacement instead of a refund. If the item is out of stock, a full refund or store credit valid for 12 months will be offered.</p>
         )
       },
       {
         title: 'Who pays for return shipping?',
         content: (
           <ul>
-            <li>For approved damage/defect/wrong-item claims, XAAJ will arrange a free reverse pickup where serviceable.</li>
-            <li>Where reverse pickup is unavailable in your pin code, XAAJ will reimburse reasonable actual courier charges for self-shipping.</li>
+            <li>For approved damage/defect/wrong-item claims, WOODISTRY will arrange a free reverse pickup where serviceable.</li>
+            <li>Where reverse pickup is unavailable in your pin code, WOODISTRY will reimburse reasonable actual courier charges for self-shipping.</li>
             <li>For permitted change-of-mind returns, return shipping is borne by the customer unless stated otherwise.</li>
           </ul>
         )
@@ -7893,7 +8371,7 @@ if (path === '/account') {
         policy
         eyebrow="Return & Refund Policy"
         title="Returns made simple."
-        intro="If something isn't right with your XAAJ order, here's exactly what to do."
+        intro="If something isn't right with your WOODISTRY order, here's exactly what to do."
         effectiveDate="12/09/2026"
       >
         <PolicyAccordion sections={sections} />
@@ -7924,10 +8402,10 @@ if (path === '/account') {
         )
       },
       {
-        title: 'When can XAAJ cancel an order?',
+        title: 'When can WOODISTRY cancel an order?',
         content: (
           <>
-            <p>XAAJ may cancel an order, in whole or in part, with a full refund of the amount paid for the cancelled portion when:</p>
+            <p>WOODISTRY may cancel an order, in whole or in part, with a full refund of the amount paid for the cancelled portion when:</p>
             <ul>
               <li>The product is out of stock or discontinued after order placement.</li>
               <li>There are pricing or product-information inaccuracies due to technical or human error.</li>
@@ -7935,14 +8413,14 @@ if (path === '/account') {
               <li>The delivery address falls outside the current serviceable area.</li>
               <li>Force majeure events prevent fulfilment.</li>
             </ul>
-            <p>XAAJ will notify you by email/SMS promptly and any amount paid will be refunded within 7 business days.</p>
+            <p>WOODISTRY will notify you by email/SMS promptly and any amount paid will be refunded within 7 business days.</p>
           </>
         )
       },
       {
         title: 'What happens with repeated COD cancellations?',
         content: (
-          <p>Repeated non-acceptance or cancellation of COD orders may result in COD being disabled for your account, at XAAJ's discretion, to prevent misuse.</p>
+          <p>Repeated non-acceptance or cancellation of COD orders may result in COD being disabled for your account, at WOODISTRY's discretion, to prevent misuse.</p>
         )
       },
       {
@@ -7957,7 +8435,7 @@ if (path === '/account') {
           <ul>
             <li><strong>Email:</strong> customercare@xaaj.in with subject line "Cancel Order – [Order Number]".</li>
             <li><strong>Phone/WhatsApp:</strong> 9899446117, Mon–Fri, 10:00 AM – 5:00 PM IST.</li>
-            <li><strong>My Orders:</strong> Use your XAAJ account where the self-service option is available.</li>
+            <li><strong>My Orders:</strong> Use your WOODISTRY account where the self-service option is available.</li>
           </ul>
         )
       },
@@ -8033,7 +8511,7 @@ if (path === '/account') {
           of www.xaaj.in and any related mobile application (together, the
           "Platform"), owned and operated by APNP Ventures Pvt Ltd, having its
           registered office at G6/4C DLF GARDEN CITY SECTOR 92 GURGAON 122505
-          Haryana and GSTIN 06ABGCA0842A1ZC ("XAAJ", "we", "us", "our").
+          Haryana and GSTIN 06ABGCA0842A1ZC ("WOODISTRY", "we", "us", "our").
         </p>
 
         <p>
@@ -8054,12 +8532,12 @@ if (path === '/account') {
         <ul>
           <li>You are responsible for maintaining the confidentiality of your account credentials and for all activities under your account.</li>
           <li>You agree to provide accurate, current and complete information at registration and checkout, and to update it as necessary.</li>
-          <li>XAAJ reserves the right to suspend or terminate accounts found to be fraudulent, abusive, or in breach of these Terms.</li>
+          <li>WOODISTRY reserves the right to suspend or terminate accounts found to be fraudulent, abusive, or in breach of these Terms.</li>
         </ul>
 
         <h2>3. Products and Product Descriptions</h2>
         <ul>
-          <li>XAAJ sells handcrafted ceramic tableware and home products. As each piece is handmade, minor variation in colour, glaze, texture, weight and dimensions between the product image and the item received is normal and not a defect.</li>
+          <li>WOODISTRY sells handcrafted ceramic tableware and home products. As each piece is handmade, minor variation in colour, glaze, texture, weight and dimensions between the product image and the item received is normal and not a defect.</li>
           <li>We make reasonable efforts to display product colours, dimensions and details accurately; however, actual colours may vary slightly due to screen/display settings and the handcrafted, hand-glazed nature of the products.</li>
           <li>Country of origin, materials used and care instructions are provided on individual product pages, in accordance with applicable Legal Metrology and consumer protection requirements.</li>
           <li>Products are microwave/dishwasher safe only where expressly stated on the product page; please follow the specific care instructions provided with your order.</li>
@@ -8068,17 +8546,17 @@ if (path === '/account') {
         <h2>4. Pricing and Payment</h2>
         <ul>
           <li>All prices are listed in US Dollars (USD). Any applicable taxes and charges are displayed at checkout before you confirm payment. The total price payable, including all applicable charges, is displayed at checkout before you confirm payment.</li>
-          <li>We accept payment via credit/debit cards, UPI, net banking, wallets and Cash on Delivery (where available), processed through third-party payment gateways. XAAJ does not store your full card details.</li>
-          <li>In the event of a pricing or product-information error due to technical glitch or human error, XAAJ reserves the right to cancel the affected order and issue a full refund, even after order confirmation.</li>
-          <li>XAAJ reserves the right to modify prices at any time; changes will not affect orders already confirmed.</li>
+          <li>We accept payment via credit/debit cards, UPI, net banking, wallets and Cash on Delivery (where available), processed through third-party payment gateways. WOODISTRY does not store your full card details.</li>
+          <li>In the event of a pricing or product-information error due to technical glitch or human error, WOODISTRY reserves the right to cancel the affected order and issue a full refund, even after order confirmation.</li>
+          <li>WOODISTRY reserves the right to modify prices at any time; changes will not affect orders already confirmed.</li>
         </ul>
 
         <h2>5. Order Acceptance</h2>
         <p>
           Your order constitutes an offer to purchase. A contract of sale is
-          formed only when XAAJ sends a dispatch confirmation for the relevant
+          formed only when WOODISTRY sends a dispatch confirmation for the relevant
           item(s); an order confirmation email/SMS is an acknowledgment of
-          receipt of your order, not acceptance. XAAJ reserves the right to
+          receipt of your order, not acceptance. WOODISTRY reserves the right to
           refuse or cancel any order for reasons including product
           unavailability, pricing errors, suspected fraud, or delivery-area
           restrictions, as detailed in our Cancellation Policy.
@@ -8094,9 +8572,9 @@ if (path === '/account') {
 
         <h2>7. Intellectual Property</h2>
         <p>
-          All content on the Platform — including the XAAJ name, logo, product
+          All content on the Platform — including the WOODISTRY name, logo, product
           designs, photography, graphics, text and layout — is the exclusive
-          property of XAAJ or its licensors and is protected under applicable
+          property of WOODISTRY or its licensors and is protected under applicable
           intellectual property laws. You may not reproduce, distribute,
           modify, or create derivative works from any Platform content without
           our prior written consent.
@@ -8114,19 +8592,19 @@ if (path === '/account') {
 
         <h2>9. Reviews and User-Generated Content</h2>
         <p>
-          If you submit reviews, photos or other content, you grant XAAJ a
+          If you submit reviews, photos or other content, you grant WOODISTRY a
           non-exclusive, royalty-free, worldwide licence to use, reproduce and
-          display such content for marketing and promotional purposes. XAAJ
+          display such content for marketing and promotional purposes. WOODISTRY
           does not permit fake or incentivised reviews that misrepresent
           genuine user experience.
         </p>
 
         <h2>10. Limitation of Liability</h2>
         <p>
-          To the maximum extent permitted by law, XAAJ's aggregate liability
+          To the maximum extent permitted by law, WOODISTRY's aggregate liability
           arising from your use of the Platform or purchase of products shall
           not exceed the amount paid by you for the specific order giving rise
-          to the claim. XAAJ shall not be liable for any indirect, incidental
+          to the claim. WOODISTRY shall not be liable for any indirect, incidental
           or consequential damages. Nothing in these Terms limits any liability
           that cannot be excluded under the Consumer Protection Act, 2019, or
           excludes your statutory rights as a consumer.
@@ -8134,14 +8612,14 @@ if (path === '/account') {
 
         <h2>11. Indemnity</h2>
         <p>
-          You agree to indemnify and hold XAAJ, its directors, employees and
+          You agree to indemnify and hold WOODISTRY, its directors, employees and
           affiliates harmless from any claims, losses or damages arising from
           your breach of these Terms or misuse of the Platform.
         </p>
 
         <h2>12. Force Majeure</h2>
         <p>
-          XAAJ shall not be liable for any delay or failure to perform
+          WOODISTRY shall not be liable for any delay or failure to perform
           resulting from causes beyond its reasonable control, including
           natural disasters, strikes, pandemics, government action, or
           logistics/network disruptions.
@@ -8175,7 +8653,7 @@ if (path === '/account') {
 
         <h2>15. Amendments</h2>
         <p>
-          XAAJ may revise these Terms from time to time. Continued use of the
+          WOODISTRY may revise these Terms from time to time. Continued use of the
           Platform after changes are posted constitutes acceptance of the
           revised Terms. Material changes will be highlighted via the Platform
           or email where feasible.
@@ -8202,7 +8680,7 @@ if (path === '/account') {
 
         <style>{`
           /* ==========================================================
-             XAAJ CONTACT — COMPACT PREMIUM REDESIGN
+             WOODISTRY CONTACT — COMPACT PREMIUM REDESIGN
              ========================================================== */
 
           .xaaj-contact-page {
@@ -8479,37 +8957,7 @@ if (path === '/account') {
           }
         `}</style>
 
-        <main className="xaaj-contact-page">
-          <section className="xaaj-contact-hero">
-            <div>
-              <span className="xaaj-contact-kicker">Contact XAAJ</span>
-              <h1>Let’s make <em>something clear.</em></h1>
-            </div>
-
-            <div className="xaaj-contact-hero-copy">
-              <p>
-                Have a question about an order, a product, delivery, or simply
-                want to say hello? Our team is here and happy to help.
-              </p>
-
-              <div className="xaaj-contact-mini">
-                <a href="mailto:customercare@xaaj.in">
-                  <small>Email</small>
-                  <strong>Write to us ↗</strong>
-                </a>
-
-                <a href="tel:+919899446117">
-                  <small>Phone / WhatsApp</small>
-                  <strong>Talk to us ↗</strong>
-                </a>
-              </div>
-            </div>
-          </section>
-
-          <section className="xaaj-contact-content">
-            <ContactForm />
-          </section>
-        </main>
+        <ContactForm />
 
         <Newsletter />
         <Footer />
@@ -8526,9 +8974,9 @@ if (path === '/account') {
       >
         <p className="lead">
           Questions about an order, a piece
-          or the making process? Write to
-          customercare@xaaj.in and we’ll get back
-          to you within two working days.
+          or the making process? Send us a message
+          through the WOODISTRY contact form and
+          our team will get back to you.
         </p>
 
         <div className="faq-list">
@@ -8569,7 +9017,15 @@ if (path === '/account') {
 
 
 // Woodistry styles are embedded here so App.jsx is self-contained.
-const WOODISTRY_CSS = `@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap');\n\n:root{--wood-paper:#f5f2ec;--wood-white:#fbf9f5;--wood-ink:#292823;--wood-muted:#716b62;--wood-line:#ded8ce;--wood-serif:'Playfair Display',Georgia,serif;--wood-sans:'DM Sans',Arial,sans-serif}\nbody{font-family:var(--wood-sans);color:var(--wood-ink);background:var(--wood-paper)}\n.wood-announcement{height:35px;background:#292821;color:#f8f5ef;display:flex;align-items:center;justify-content:center;gap:13px;padding:0 5.8%;font-size:10px;letter-spacing:.01em;position:relative;z-index:1001}\n.wood-announcement i{height:13px;width:1px;background:#827e74}.wood-announcement-right{position:absolute;right:5.8%;display:flex;gap:28px;color:#d4d0c8}\n.wood-header{height:63px;background:#fbf9f5;border-bottom:1px solid #e4dfd7;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 5.8%;position:sticky;top:0;z-index:1000;color:var(--wood-ink)}\n.wood-wordmark{justify-self:start;display:flex;align-items:center;justify-content:flex-start;text-decoration:none!important;color:var(--wood-ink)!important;width:clamp(150px,17vw,245px);height:54px;white-space:nowrap;overflow:hidden}.wood-wordmark img{display:block;max-width:100%;width:100%;height:100%;object-fit:contain;object-position:left center}.wood-wordmark-text{display:none;font-size:22px;letter-spacing:.23em;font-weight:500;white-space:nowrap}\n.wood-nav{display:flex;align-items:center;gap:clamp(17px,2.2vw,36px);height:100%}.wood-nav>a{height:100%;display:flex;align-items:center;gap:5px;text-decoration:none;color:var(--wood-ink);font-size:12px;white-space:nowrap;transition:opacity .2s}.wood-nav>a:hover{opacity:.58}\n.wood-header-actions{justify-self:end;display:flex;align-items:center;gap:18px}.wood-header-actions button,.wood-mobile-menu{border:0;background:transparent;color:inherit;padding:3px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.wood-header-actions button:hover{opacity:.6}.wood-action-search{gap:8px!important;font-size:12px}.wood-bag{position:relative}.wood-bag b{position:absolute;top:-8px;right:-8px;min-width:16px;height:16px;border-radius:50%;background:#292823;color:#fff;font-size:9px;font-weight:500;display:grid;place-items:center}.wood-mobile-menu{display:none}\n.wood-mega-menu{position:absolute;top:100%;left:0;width:100%;min-height:280px;background:#f8f5ef;box-shadow:0 18px 32px #211e1714;border-top:1px solid #e9e3da;display:grid;grid-template-columns:.8fr 1fr 1fr;gap:38px;padding:38px 12.2% 36px;z-index:1005}.wood-mega-links{display:flex;flex-direction:column;align-items:flex-start;gap:15px}.wood-mega-links>a{font-size:12px;text-decoration:none;color:var(--wood-ink);text-transform:uppercase;letter-spacing:.07em}.wood-kicker{display:block;font-size:10px;line-height:1.4;letter-spacing:.22em;text-transform:uppercase;font-weight:700;color:#756e62}.wood-mega-feature{display:grid;grid-template-columns:42% 1fr;gap:16px;align-items:center;text-decoration:none;color:var(--wood-ink);min-width:0}.wood-mega-feature img{width:100%;height:126px;object-fit:cover}.wood-mega-feature span{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.wood-mega-feature small{font-size:9px;letter-spacing:.16em}.wood-mega-feature strong{font:500 22px/1.1 var(--wood-serif)}.wood-mega-feature em{font-size:11px;font-style:normal}.wood-mega-close{position:absolute;top:20px;right:5.8%;border:0;background:none;cursor:pointer}\n.wood-search-panel{position:sticky;top:63px;z-index:999;background:#fbf9f5;padding:18px 6%;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--wood-line)}.wood-search-panel input{flex:1;border:0;border-bottom:1px solid var(--wood-line);background:transparent;padding:12px 4px;font:14px var(--wood-sans);outline:none}.wood-search-panel button{display:flex;align-items:center;gap:8px;border:0;background:transparent;cursor:pointer;font-size:12px}\n.wood-home{background:var(--wood-paper);overflow:hidden}.wood-hero{height:440px;min-height:0;position:relative;overflow:hidden;background:#777064;color:#fff}.wood-hero-media,.wood-hero-shade{position:absolute;inset:0}.wood-hero-media img,.wood-hero-media video{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;opacity:0;transition:opacity .9s ease;display:block}.wood-hero-media img.is-active,.wood-hero-media video.is-active{opacity:1}.wood-hero-shade{background:linear-gradient(90deg,rgba(20,18,15,.82) 0%,rgba(20,18,15,.68) 30%,rgba(20,18,15,.36) 54%,rgba(20,18,15,.08) 78%,rgba(20,18,15,.02) 100%)}.wood-hero-copy{position:absolute;top:50%;left:9.6%;transform:translateY(-51%);max-width:540px;padding:clamp(18px,2vw,28px) 0;isolation:isolate}.wood-hero-copy:before{content:'';position:absolute;z-index:-1;inset:-22px -30px -22px -24px;background:linear-gradient(90deg,rgba(22,19,15,.24),rgba(22,19,15,0));filter:blur(12px);pointer-events:none}.wood-hero-copy .wood-kicker{display:inline-block;color:#fff;font-size:10px;font-weight:600;letter-spacing:.22em;margin-bottom:17px;text-shadow:0 2px 12px rgba(0,0,0,.6)}.wood-hero-copy h1{font:400 clamp(54px,5.1vw,78px)/.98 var(--wood-serif);letter-spacing:-.045em;margin:0 0 22px;color:#fff;text-shadow:0 3px 22px rgba(0,0,0,.38)}.wood-hero-copy p{max-width:430px;font-size:15px;line-height:1.8;margin:0 0 23px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.68)}.wood-primary-button{display:inline-flex;align-items:center;gap:26px;padding:16px 19px;background:#fbf9f5;color:#292823;text-decoration:none;font-size:12px;min-height:48px;transition:background .25s,color .25s}.wood-primary-button:hover{background:#292823;color:#fff}.wood-hero-pagination{position:absolute;left:9.6%;right:9.6%;bottom:22px;display:flex;align-items:center;justify-content:flex-end}.wood-hero-numbers{display:flex;align-items:center;gap:24px}.wood-hero-numbers button{border:0;background:transparent;color:#fff;padding:4px 0;font:11px var(--wood-sans);cursor:pointer;opacity:.72;position:relative}.wood-hero-numbers button.active{opacity:1}.wood-hero-numbers button.active:after{content:'';position:absolute;left:29px;top:50%;width:24px;height:1px;background:#fff}.wood-hero-arrows{display:flex;gap:8px}.wood-hero-arrows button{width:40px;height:40px;border:1px solid #ffffff9c;border-radius:50%;color:#fff;background:transparent;font-size:19px;cursor:pointer;transition:background .2s}.wood-hero-arrows button:hover{background:#ffffff2b}\n.wood-space-section{padding:20px 5.8% 64px;display:grid;grid-template-columns:clamp(205px,14.2vw,290px) minmax(0,1fr);gap:40px;align-items:center;min-width:0}.wood-section-intro{min-width:0;align-self:center}.wood-section-intro h2{display:block;overflow:visible;line-height:1.12;padding-block:2px;margin-top:0}.wood-section-intro h2,.wood-products-intro h2,.wood-mobile-section-heading h2{font:500 32px/1.12 var(--wood-serif);letter-spacing:-.04em;margin:0 0 13px}.wood-section-intro p,.wood-products-intro p{font-size:13px;line-height:1.65;color:var(--wood-muted);margin:0 0 22px}.wood-section-intro>a,.wood-products-intro>a,.wood-mobile-section-heading>a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--wood-ink);font-size:11px;border-bottom:1px solid #777064;padding-bottom:6px}.wood-space-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.wood-space-card{height:clamp(190px,13.8vw,285px);position:relative;overflow:hidden;display:block;background:#d5cec2;color:#fff;text-decoration:none}.wood-space-card:after{content:'';position:absolute;inset:12% 0 0;background:linear-gradient(180deg,rgba(20,18,15,0) 12%,rgba(20,18,15,.12) 42%,rgba(20,18,15,.76) 100%);pointer-events:none}.wood-space-card img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s cubic-bezier(.2,.7,.2,1)}.wood-space-card:hover img{transform:scale(1.045)}.wood-space-card>span{position:absolute;z-index:1;left:16px;right:16px;bottom:17px;display:flex;align-items:center;justify-content:space-between;gap:10px;font:500 clamp(17px,1.45vw,23px)/1.15 var(--wood-serif);letter-spacing:-.015em;color:#fff;text-shadow:0 2px 10px rgba(35,22,12,.42)}.wood-space-card>span svg{flex-shrink:0;display:block;width:16px;height:16px;stroke-width:1.6;filter:none;transition:transform .25s ease}.wood-space-card:hover>span svg{transform:translateX(4px)}\n.wood-products-section{padding:5px 5.8% 82px;display:grid;grid-template-columns:205px minmax(0,1fr);gap:40px}.wood-products-intro{padding-top:4px}.wood-products-content{min-width:0}.wood-product-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 16px;align-items:start}.wood-product-grid .product-card{min-width:0;background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible;display:flex;flex-direction:column}.wood-product-grid .product-image{position:relative;aspect-ratio: .78 / 1;overflow:hidden;background:#e4dfd7;border-radius:0;margin:0}.wood-product-grid .product-image-link{display:block;width:100%;height:100%;position:absolute;inset:0}.wood-product-grid .product-image-primary,.wood-product-grid .product-image-secondary{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .45s ease,transform .7s ease}.wood-product-grid .product-image-primary{position:relative}.wood-product-grid .product-image-secondary{position:absolute;inset:0;opacity:0}.wood-product-grid .product-card:hover .product-image-primary{transform:scale(1.025)}.wood-product-grid .product-card:hover .product-image-secondary{opacity:1}.wood-product-grid .heart{position:absolute;top:12px;right:12px;width:30px;height:30px;border:0;background:transparent;color:#292823;padding:4px;z-index:2}.wood-product-grid .heart svg{width:20px;height:20px}.wood-product-grid .heart-tooltip{display:none}.wood-product-grid .product-image-bottom-spacer{display:none}.wood-product-grid .product-copy{padding:11px 0 0;display:flex;flex-direction:column;gap:4px}.wood-product-grid .product-meta{display:none}.wood-product-grid .product-title-link{text-decoration:none;color:var(--wood-ink)}.wood-product-grid .product-title-link h3{font:400 13px/1.4 var(--wood-sans);margin:0;color:var(--wood-ink)}.wood-product-grid .product-description{font-size:11px;line-height:1.4;color:#827b70;margin:0;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.wood-product-grid .rating{display:none}.wood-product-grid .product-bottom-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px}.wood-product-grid .price{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.wood-product-grid .price strong{font-size:12px;font-weight:500;color:var(--wood-ink)}.wood-product-grid .price del,.wood-product-grid .save-badge{display:none}.wood-product-grid .add{border:1px solid #d4cec4;background:transparent;color:var(--wood-ink);border-radius:0;min-height:30px;padding:5px 8px;font-size:10px;opacity:0;transition:opacity .2s,background .2s;white-space:nowrap}.wood-product-grid .product-card:hover .add,.wood-product-grid .add:focus{opacity:1}.wood-product-grid .add:hover{background:var(--wood-ink);color:#fff}.wood-product-grid .add-label{font-size:10px}.wood-product-grid .add-icon,.wood-product-grid .add-shine{display:none}.wood-empty-products{grid-column:1/-1;color:var(--wood-muted);font-size:13px;padding:35px 0}.wood-mobile-section-heading{display:none}\n.wood-editorial{display:grid;grid-template-columns:.78fr 1.22fr;min-height:470px;background:#e9e3d9}.wood-editorial-copy{padding:70px clamp(30px,8vw,120px);display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.wood-editorial-copy h2{font:400 clamp(42px,4.5vw,65px)/1.02 var(--wood-serif);letter-spacing:-.05em;margin:18px 0 20px}.wood-editorial-copy h2 em{font-weight:400;color:#8d6f54}.wood-editorial-copy p{max-width:390px;font-size:13px;line-height:1.85;color:#716b62;margin:0 0 24px}.wood-outline-button{display:inline-flex;align-items:center;gap:18px;padding:13px 17px;border:1px solid #a9a094;color:var(--wood-ink);text-decoration:none;font-size:11px}.wood-outline-button:hover{background:#292823;color:#fff;border-color:#292823}.wood-editorial-image{min-height:420px;overflow:hidden}.wood-editorial-image img{width:100%;height:100%;object-fit:cover;display:block}.wood-service-strip{padding:30px 5.8%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;border-bottom:1px solid var(--wood-line)}.wood-service-strip>div{display:flex;align-items:center;justify-content:center;gap:13px}.wood-service-strip svg{flex-shrink:0;stroke-width:1.25}.wood-service-strip span{display:flex;flex-direction:column;gap:4px}.wood-service-strip strong{font-size:11px;font-weight:600}.wood-service-strip small{font-size:10px;color:var(--wood-muted)}\n/* Footer keeps the original links and newsletter integrations, with the new visual language. */\n.footer{background:#292823!important;color:#f6f2ea!important;padding-top:54px!important}.footer .footer-main{max-width:none!important;padding-left:5.8%!important;padding-right:5.8%!important}.footer .wood-footer-wordmark{display:flex!important;flex-direction:column;align-items:flex-start;gap:12px;text-decoration:none!important;color:#f6f2ea!important}.footer .wood-footer-wordmark span{font-size:21px;letter-spacing:.2em;font-weight:500}.footer .footer-main h4{font-size:11px!important;letter-spacing:.14em;text-transform:uppercase}.footer a{color:inherit}.footer .footer-bottom{padding-left:5.8%!important;padding-right:5.8%!important}\n/* Reuse the existing newsletter and content pages without changing their data flow. */\n.newsletter{background:#e9e3d9!important;color:var(--wood-ink)!important}.newsletter .eyebrow{color:#796d5d!important}.newsletter h2{font-family:var(--wood-serif)!important}.newsletter form input{border-radius:0!important}.newsletter form button{border-radius:0!important}\n@media(max-width:1100px){.wood-header{padding:0 3.5%}.wood-wordmark{font-size:19px;letter-spacing:.18em}.wood-wordmark-text{font-size:19px;letter-spacing:.18em}.wood-nav{gap:14px}.wood-nav>a{font-size:11px}.wood-header-actions{gap:12px}.wood-space-section,.wood-products-section{padding-left:4%;padding-right:4%;grid-template-columns:170px minmax(0,1fr);gap:25px}.wood-product-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.wood-product-grid .product-card:nth-child(n+5){display:none}.wood-announcement-right{right:3.5%}}\n@media(max-width:780px){.wood-announcement{height:32px;font-size:9px;padding:0 12px;gap:8px}.wood-announcement-right{display:none}.wood-header{height:62px;padding:0 18px;grid-template-columns:36px 1fr auto;gap:10px}.wood-mobile-menu{display:inline-flex;justify-self:start}.wood-wordmark{justify-self:center;width:clamp(120px,38vw,170px);font-size:18px;letter-spacing:.18em}.wood-wordmark img{object-position:center}.wood-wordmark-text{font-size:18px;letter-spacing:.18em}.wood-nav{display:none;position:absolute;top:100%;left:0;right:0;height:auto;background:#fbf9f5;padding:12px 22px 24px;box-shadow:0 16px 20px #211e1714;align-items:stretch;flex-direction:column;gap:0}.wood-nav.is-open{display:flex}.wood-nav>a{min-height:47px;border-bottom:1px solid #e9e3da;justify-content:space-between;font-size:13px}.wood-header-actions{gap:11px}.wood-action-search span{display:none}.wood-header-actions button svg{width:19px;height:19px}.wood-header-actions button:first-child{display:inline-flex}.wood-header-actions button:nth-child(2){display:none}.wood-bag b{top:-6px;right:-6px}.wood-mega-menu{display:none}.wood-search-panel{top:62px;padding:12px 18px;gap:10px}.wood-search-panel input{min-width:0}.wood-hero{height:615px;min-height:0;max-height:none}.wood-hero-shade{background:linear-gradient(90deg,rgba(25,23,19,.62),rgba(25,23,19,.12)),linear-gradient(0deg,rgba(25,23,19,.28),transparent 50%)}.wood-hero-copy{left:7%;right:6%;top:49%;max-width:460px}.wood-hero-copy h1{font-size:clamp(52px,12vw,72px)}.wood-hero-copy p{font-size:13px}.wood-hero-pagination{left:7%;right:7%;bottom:18px}.wood-space-section{padding:42px 18px 48px;display:block}.wood-section-intro{display:grid;grid-template-columns:1fr auto;align-items:end;margin-bottom:20px}.wood-section-intro h2{font-size:29px;margin:0}.wood-section-intro p{grid-column:1;grid-row:2;margin:8px 0 0;font-size:12px}.wood-section-intro>a{grid-column:2;grid-row:1/3;align-self:end}.wood-space-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.wood-space-card{height:clamp(175px,51vw,260px)}.wood-space-card>span{left:12px;bottom:13px;font-size:21px}.wood-products-section{padding:5px 18px 55px;display:block}.wood-products-intro{display:none}.wood-mobile-section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}.wood-mobile-section-heading h2{font-size:29px;margin:0}.wood-mobile-section-heading>a{font-size:11px}.wood-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 12px}.wood-product-grid .product-card:nth-child(n+5){display:flex}.wood-product-grid .product-image{aspect-ratio:.79/1}.wood-product-grid .product-copy{padding-top:9px}.wood-product-grid .product-title-link h3{font-size:12px}.wood-product-grid .product-description{font-size:10px}.wood-product-grid .price strong{font-size:12px}.wood-product-grid .add{opacity:1;padding:5px 6px;min-height:27px}.wood-product-grid .add-label{font-size:9px}.wood-product-grid .heart{top:8px;right:8px}.wood-editorial{grid-template-columns:1fr}.wood-editorial-copy{padding:48px 24px 42px;order:2}.wood-editorial-copy h2{font-size:48px}.wood-editorial-image{min-height:290px;height:65vw;order:1}.wood-service-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:23px 12px;padding:25px 18px}.wood-service-strip>div{justify-content:flex-start;gap:10px}.wood-service-strip svg{width:20px}.wood-service-strip strong{font-size:10px}.wood-service-strip small{font-size:9px}.footer .footer-main{padding-left:22px!important;padding-right:22px!important}.footer .footer-bottom{padding-left:22px!important;padding-right:22px!important}.footer .wood-footer-wordmark span{font-size:18px}}\n@media(max-width:390px){.wood-wordmark{font-size:15px;letter-spacing:.16em}.wood-wordmark-text{font-size:15px;letter-spacing:.16em}.wood-header-actions{gap:8px}.wood-header-actions button svg{width:18px;height:18px}.wood-hero{height:540px}.wood-hero-copy h1{font-size:49px}.wood-space-card>span{font-size:18px}.wood-product-grid .product-bottom-row{align-items:flex-start;flex-direction:column}.wood-product-grid .add{width:100%}.wood-service-strip{grid-template-columns:1fr 1fr}}\n.wood-demo-product{min-width:0;display:flex;flex-direction:column;align-items:stretch}.wood-demo-image{aspect-ratio:.78/1;position:relative;display:block;overflow:hidden;background:#e4dfd7;color:var(--wood-ink)}.wood-demo-image img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s ease}.wood-demo-product:hover .wood-demo-image img{transform:scale(1.035)}.wood-demo-heart{position:absolute;right:12px;top:12px}.wood-demo-quick{position:absolute;bottom:0;left:0;right:0;padding:11px 6px;text-align:center;background:#fbf9f5eF;color:var(--wood-ink);font-size:11px;transform:translateY(100%);transition:transform .25s}.wood-demo-product:hover .wood-demo-quick{transform:translateY(0)}.wood-demo-name{margin-top:11px;font-size:13px;line-height:1.4;text-decoration:none;color:var(--wood-ink)}.wood-demo-product p{margin:3px 0 5px;font-size:11px;color:#827b70}.wood-demo-product>strong{font-size:12px;font-weight:500}@media(max-width:780px){.wood-demo-heart{top:8px;right:8px}.wood-demo-name{font-size:12px}.wood-demo-quick{transform:none;font-size:10px;padding:8px 4px}}\n@media(min-width:781px){.wood-hero{height:440px;min-height:0}.wood-space-section{padding-top:24px}.wood-section-intro{overflow:visible;align-self:center}.wood-section-intro h2{display:block;overflow:visible;line-height:1.12;margin:0 0 13px;padding:2px 0}}\n/* Homepage Best Sellers: clean editorial product layout matching the Oak Lounge reference. */\n.wood-product-grid .wood-home-product{min-width:0;display:flex;flex-direction:column;background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}\n/* Best Sellers image ratio matches reference: 206 x 265 */.wood-product-grid .wood-home-product-image{position:relative;width:100%;aspect-ratio:206/265;height:auto;min-height:0;overflow:hidden;background:#e4dfd7;border-radius:0}\n.wood-product-grid .wood-home-product-image>a{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:hidden}\n.wood-product-grid .wood-home-product-image img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .65s ease}\n.wood-product-grid .wood-home-product:hover .wood-home-product-image img{transform:scale(1.045)}\n.wood-product-grid .wood-home-product-quick{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:10px 8px;background:rgba(251,249,245,.94);color:var(--wood-ink);font-size:12px;letter-spacing:.01em;transform:translateY(101%);opacity:0;transition:transform .28s ease,opacity .28s ease}\n.wood-product-grid .wood-home-product:hover .wood-home-product-quick,.wood-product-grid .wood-home-product:focus-within .wood-home-product-quick{transform:translateY(0);opacity:1}\n.wood-product-grid .wood-home-product-image-link:focus-visible{outline:2px solid var(--wood-ink);outline-offset:-3px}\n.wood-product-grid .wood-home-product-heart{position:absolute;top:10px;right:10px;width:30px;height:30px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#292823;cursor:pointer}\n.wood-product-grid .wood-home-product-details{padding:11px 0 0;min-width:0}\n.wood-product-grid .wood-home-product-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}\n.wood-product-grid .wood-home-product-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;color:var(--wood-ink);font-size:13px;line-height:1.4}\n.wood-product-grid .wood-home-product-price-wrap{flex-shrink:0;display:flex;align-items:baseline;justify-content:flex-end;gap:6px;flex-wrap:wrap;min-width:0}.wood-product-grid .wood-home-product-price{color:var(--wood-ink);font-size:12px;font-weight:500;white-space:nowrap}.wood-product-grid .wood-home-product-old-price{color:#999186;font-size:10px;white-space:nowrap}.wood-product-grid .wood-home-product-discount{color:#765b3f;font-size:9px;white-space:nowrap}\n.wood-product-grid .wood-home-product-material{margin:7px 0 0;color:#827b70;font-size:11px;line-height:1.4}\n@media(max-width:780px){.wood-product-grid .wood-home-product-image{aspect-ratio:.78/1}.wood-product-grid .wood-home-product-heart{top:8px;right:8px}.wood-product-grid .wood-home-product-name{font-size:12px}.wood-product-grid .wood-home-product-price{font-size:12px}.wood-product-grid .wood-home-product-material{font-size:10px;margin-top:5px}.wood-product-grid .wood-home-product-title-row{gap:5px}}\n\n\n\n/* WOODISTRY SHOP COLLECTION */\n.wood-shop-sort-label{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:220px;color:#292823;font-family:var(--wood-sans)}\n.wood-shop-sort-caption{flex:0 0 auto;font-size:12px;color:#716b62}\n.wood-shop-sort-label select{appearance:auto;min-width:170px;max-width:100%;padding:10px 26px 10px 2px;border:0;border-bottom:1px solid #292823;border-radius:0;background:transparent;color:#292823;font:400 13px/1.4 var(--wood-sans);cursor:pointer;outline-offset:4px}\n.wood-shop-sort-label select:focus-visible{outline:1px solid #8d806e}\n.wood-shop-page .breadcrumbs a{color:inherit;text-decoration:none}\n.wood-shop-title{align-items:flex-end;gap:32px}\n.wood-shop-title h1{max-width:900px}\n.wood-shop-title p{max-width:620px}\n.wood-shop-sort-label select{min-width:170px}\n.wood-shop-filters{display:flex;gap:30px;align-items:center;overflow-x:auto;white-space:nowrap;scrollbar-width:none}\n.wood-shop-filters::-webkit-scrollbar{display:none}\n.wood-shop-filters a{flex:0 0 auto;text-decoration:none}\n.wood-shop-filters a.active{color:#292824;border-bottom-color:#292824}\n.wood-shop-result-count{margin:22px 0 18px;color:#777167;font-size:12px;letter-spacing:.04em}\n.wood-shop-grid{align-items:start}\n.wood-shop-empty{grid-column:1/-1;min-height:300px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:48px 0 64px;border-top:1px solid #e5dfd5}\n.wood-shop-empty h2{margin:12px 0;font-family:Georgia,\"Times New Roman\",serif;font-size:clamp(28px,3vw,42px);font-weight:400;line-height:1.12;color:#292824}\n.wood-shop-empty p{max-width:470px;margin:0;color:#777167;font-size:15px;line-height:1.8}\n.wood-shop-reset{display:inline-flex;align-items:center;gap:12px;margin-top:24px;padding:13px 0;border-bottom:1px solid #292824;color:#292824;text-decoration:none;font-size:13px}\n.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}\n@media(max-width:780px){.wood-shop-title{align-items:flex-start;flex-direction:column;gap:20px}.wood-shop-title h1{font-size:clamp(42px,11vw,64px)}.wood-shop-filters{gap:22px}.wood-shop-empty{min-height:240px;padding:34px 0 48px}.wood-shop-result-count{margin:18px 0 14px}}
+const WOODISTRY_CSS = `@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap');\n\n:root{--wood-paper:#f5f2ec;--wood-white:#fbf9f5;--wood-ink:#292823;--wood-muted:#716b62;--wood-line:#ded8ce;--wood-serif:'Playfair Display',Georgia,serif;--wood-sans:'DM Sans',Arial,sans-serif}\nbody{font-family:var(--wood-sans);color:var(--wood-ink);background:var(--wood-paper)}\n.wood-announcement{height:35px;background:#292821;color:#f8f5ef;display:flex;align-items:center;justify-content:center;gap:13px;padding:0 5.8%;font-size:10px;letter-spacing:.01em;position:relative;z-index:1001}\n.wood-announcement i{height:13px;width:1px;background:#827e74}.wood-announcement-right{position:absolute;right:5.8%;display:flex;gap:28px;color:#d4d0c8}\n.wood-header{height:63px;background:#fbf9f5;border-bottom:1px solid #e4dfd7;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 5.8%;position:sticky;top:0;z-index:1000;color:var(--wood-ink)}\n.wood-wordmark{justify-self:start;display:flex;align-items:center;justify-content:flex-start;text-decoration:none!important;color:var(--wood-ink)!important;width:clamp(150px,17vw,245px);height:54px;white-space:nowrap;overflow:hidden}.wood-wordmark img{display:block;max-width:100%;width:100%;height:100%;object-fit:contain;object-position:left center}.wood-wordmark-text{display:none;font-size:22px;letter-spacing:.23em;font-weight:500;white-space:nowrap}\n.wood-nav{display:flex;align-items:center;gap:clamp(17px,2.2vw,36px);height:100%}.wood-nav>a{height:100%;display:flex;align-items:center;gap:5px;text-decoration:none;color:var(--wood-ink);font-size:12px;white-space:nowrap;transition:opacity .2s}.wood-nav>a:hover{opacity:.58}\n.wood-header-actions{justify-self:end;display:flex;align-items:center;gap:18px}.wood-header-actions button,.wood-mobile-menu{border:0;background:transparent;color:inherit;padding:3px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.wood-header-actions button:hover{opacity:.6}.wood-action-search{gap:8px!important;font-size:12px}.wood-bag{position:relative}.wood-bag b{position:absolute;top:-8px;right:-8px;min-width:16px;height:16px;border-radius:50%;background:#292823;color:#fff;font-size:9px;font-weight:500;display:grid;place-items:center}.wood-mobile-menu{display:none}\n.wood-mega-menu{position:absolute;top:100%;left:0;width:100%;min-height:280px;background:#f8f5ef;box-shadow:0 18px 32px #211e1714;border-top:1px solid #e9e3da;display:grid;grid-template-columns:.8fr 1fr 1fr;gap:38px;padding:38px 12.2% 36px;z-index:1005}.wood-mega-links{display:flex;flex-direction:column;align-items:flex-start;gap:15px}.wood-mega-links>a{font-size:12px;text-decoration:none;color:var(--wood-ink);text-transform:uppercase;letter-spacing:.07em}.wood-kicker{display:block;font-size:10px;line-height:1.4;letter-spacing:.22em;text-transform:uppercase;font-weight:700;color:#756e62}.wood-mega-feature{display:grid;grid-template-columns:42% 1fr;gap:16px;align-items:center;text-decoration:none;color:var(--wood-ink);min-width:0}.wood-mega-feature img{width:100%;height:126px;object-fit:cover}.wood-mega-feature span{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.wood-mega-feature small{font-size:9px;letter-spacing:.16em}.wood-mega-feature strong{font:500 22px/1.1 var(--wood-serif)}.wood-mega-feature em{font-size:11px;font-style:normal}.wood-mega-close{position:absolute;top:20px;right:5.8%;border:0;background:none;cursor:pointer}\n.wood-search-panel{position:sticky;top:63px;z-index:999;background:#fbf9f5;padding:18px 6%;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--wood-line)}.wood-search-panel input{flex:1;border:0;border-bottom:1px solid var(--wood-line);background:transparent;padding:12px 4px;font:14px var(--wood-sans);outline:none}.wood-search-panel button{display:flex;align-items:center;gap:8px;border:0;background:transparent;cursor:pointer;font-size:12px}\n.wood-home{background:var(--wood-paper);overflow:hidden}.wood-hero{height:440px;min-height:0;position:relative;overflow:hidden;background:#777064;color:#fff}.wood-hero-media,.wood-hero-shade{position:absolute;inset:0}.wood-hero-media img,.wood-hero-media video{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;opacity:0;transition:opacity .9s ease;display:block}.wood-hero-media img.is-active,.wood-hero-media video.is-active{opacity:1}.wood-hero-shade{background:linear-gradient(90deg,rgba(20,18,15,.82) 0%,rgba(20,18,15,.68) 30%,rgba(20,18,15,.36) 54%,rgba(20,18,15,.08) 78%,rgba(20,18,15,.02) 100%)}.wood-hero-copy{position:absolute;top:50%;left:9.6%;transform:translateY(-51%);max-width:540px;padding:clamp(18px,2vw,28px) 0;isolation:isolate}.wood-hero-copy:before{content:'';position:absolute;z-index:-1;inset:-22px -30px -22px -24px;background:linear-gradient(90deg,rgba(22,19,15,.24),rgba(22,19,15,0));filter:blur(12px);pointer-events:none}.wood-hero-copy .wood-kicker{display:inline-block;color:#fff;font-size:10px;font-weight:600;letter-spacing:.22em;margin-bottom:17px;text-shadow:0 2px 12px rgba(0,0,0,.6)}.wood-hero-copy h1{font:400 clamp(54px,5.1vw,78px)/.98 var(--wood-serif);letter-spacing:-.045em;margin:0 0 22px;color:#fff;text-shadow:0 3px 22px rgba(0,0,0,.38)}.wood-hero-copy p{max-width:430px;font-size:15px;line-height:1.8;margin:0 0 23px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.68)}.wood-primary-button{display:inline-flex;align-items:center;gap:26px;padding:16px 19px;background:#fbf9f5;color:#292823;text-decoration:none;font-size:12px;min-height:48px;transition:background .25s,color .25s}.wood-primary-button:hover{background:#292823;color:#fff}.wood-hero-pagination{position:absolute;left:9.6%;right:9.6%;bottom:22px;display:flex;align-items:center;justify-content:flex-end}.wood-hero-numbers{display:flex;align-items:center;gap:24px}.wood-hero-numbers button{border:0;background:transparent;color:#fff;padding:4px 0;font:11px var(--wood-sans);cursor:pointer;opacity:.72;position:relative}.wood-hero-numbers button.active{opacity:1}.wood-hero-numbers button.active:after{content:'';position:absolute;left:29px;top:50%;width:24px;height:1px;background:#fff}.wood-hero-arrows{display:flex;gap:8px}.wood-hero-arrows button{width:40px;height:40px;border:1px solid #ffffff9c;border-radius:50%;color:#fff;background:transparent;font-size:19px;cursor:pointer;transition:background .2s}.wood-hero-arrows button:hover{background:#ffffff2b}\n.wood-space-section{padding:20px 5.8% 64px;display:grid;grid-template-columns:clamp(205px,14.2vw,290px) minmax(0,1fr);gap:40px;align-items:center;min-width:0}.wood-section-intro{min-width:0;align-self:center}.wood-section-intro h2{display:block;overflow:visible;line-height:1.12;padding-block:2px;margin-top:0}.wood-section-intro h2,.wood-products-intro h2,.wood-mobile-section-heading h2{font:500 32px/1.12 var(--wood-serif);letter-spacing:-.04em;margin:0 0 13px}.wood-section-intro p,.wood-products-intro p{font-size:13px;line-height:1.65;color:var(--wood-muted);margin:0 0 22px}.wood-section-intro>a,.wood-products-intro>a,.wood-mobile-section-heading>a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--wood-ink);font-size:11px;border-bottom:1px solid #777064;padding-bottom:6px}.wood-space-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.wood-space-card{height:clamp(190px,13.8vw,285px);position:relative;overflow:hidden;display:block;background:#d5cec2;color:#fff;text-decoration:none}.wood-space-card:after{content:'';position:absolute;inset:12% 0 0;background:linear-gradient(180deg,rgba(20,18,15,0) 12%,rgba(20,18,15,.12) 42%,rgba(20,18,15,.76) 100%);pointer-events:none}.wood-space-card img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s cubic-bezier(.2,.7,.2,1)}.wood-space-card:hover img{transform:scale(1.045)}.wood-space-card>span{position:absolute;z-index:1;left:16px;right:16px;bottom:17px;display:flex;align-items:center;justify-content:space-between;gap:10px;font:500 clamp(17px,1.45vw,23px)/1.15 var(--wood-serif);letter-spacing:-.015em;color:#fff;text-shadow:0 2px 10px rgba(35,22,12,.42)}.wood-space-card>span svg{flex-shrink:0;display:block;width:16px;height:16px;stroke-width:1.6;filter:none;transition:transform .25s ease}.wood-space-card:hover>span svg{transform:translateX(4px)}\n.wood-products-section{padding:5px 5.8% 82px;display:grid;grid-template-columns:205px minmax(0,1fr);gap:40px}.wood-products-intro{padding-top:4px}.wood-products-content{min-width:0}.wood-product-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 16px;align-items:start}.wood-product-grid .product-card{min-width:0;background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible;display:flex;flex-direction:column}.wood-product-grid .product-image{position:relative;aspect-ratio: .78 / 1;overflow:hidden;background:#e4dfd7;border-radius:0;margin:0}.wood-product-grid .product-image-link{display:block;width:100%;height:100%;position:absolute;inset:0}.wood-product-grid .product-image-primary,.wood-product-grid .product-image-secondary{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .45s ease,transform .7s ease}.wood-product-grid .product-image-primary{position:relative}.wood-product-grid .product-image-secondary{position:absolute;inset:0;opacity:0}.wood-product-grid .product-card:hover .product-image-primary{transform:scale(1.025)}.wood-product-grid .product-card:hover .product-image-secondary{opacity:1}.wood-product-grid .heart{position:absolute;top:12px;right:12px;width:30px;height:30px;border:0;background:transparent;color:#292823;padding:4px;z-index:2}.wood-product-grid .heart svg{width:20px;height:20px}.wood-product-grid .heart-tooltip{display:none}.wood-product-grid .product-image-bottom-spacer{display:none}.wood-product-grid .product-copy{padding:11px 0 0;display:flex;flex-direction:column;gap:4px}.wood-product-grid .product-meta{display:none}.wood-product-grid .product-title-link{text-decoration:none;color:var(--wood-ink)}.wood-product-grid .product-title-link h3{font:400 13px/1.4 var(--wood-sans);margin:0;color:var(--wood-ink)}.wood-product-grid .product-description{font-size:11px;line-height:1.4;color:#827b70;margin:0;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.wood-product-grid .rating{display:none}.wood-product-grid .product-bottom-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px}.wood-product-grid .price{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.wood-product-grid .price strong{font-size:12px;font-weight:500;color:var(--wood-ink)}.wood-product-grid .price del,.wood-product-grid .save-badge{display:none}.wood-product-grid .add{border:1px solid #d4cec4;background:transparent;color:var(--wood-ink);border-radius:0;min-height:30px;padding:5px 8px;font-size:10px;opacity:0;transition:opacity .2s,background .2s;white-space:nowrap}.wood-product-grid .product-card:hover .add,.wood-product-grid .add:focus{opacity:1}.wood-product-grid .add:hover{background:var(--wood-ink);color:#fff}.wood-product-grid .add-label{font-size:10px}.wood-product-grid .add-icon,.wood-product-grid .add-shine{display:none}.wood-empty-products{grid-column:1/-1;color:var(--wood-muted);font-size:13px;padding:35px 0}.wood-mobile-section-heading{display:none}\n.wood-editorial{display:grid;grid-template-columns:.78fr 1.22fr;min-height:470px;background:#e9e3d9}.wood-editorial-copy{padding:70px clamp(30px,8vw,120px);display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.wood-editorial-copy h2{font:400 clamp(42px,4.5vw,65px)/1.02 var(--wood-serif);letter-spacing:-.05em;margin:18px 0 20px}.wood-editorial-copy h2 em{font-weight:400;color:#8d6f54}.wood-editorial-copy p{max-width:390px;font-size:13px;line-height:1.85;color:#716b62;margin:0 0 24px}.wood-outline-button{display:inline-flex;align-items:center;gap:18px;padding:13px 17px;border:1px solid #a9a094;color:var(--wood-ink);text-decoration:none;font-size:11px}.wood-outline-button:hover{background:#292823;color:#fff;border-color:#292823}.wood-editorial-image{min-height:420px;overflow:hidden}.wood-editorial-image img{width:100%;height:100%;object-fit:cover;display:block}.wood-service-strip{padding:30px 5.8%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;border-bottom:1px solid var(--wood-line)}.wood-service-strip>div{display:flex;align-items:center;justify-content:center;gap:13px}.wood-service-strip svg{flex-shrink:0;stroke-width:1.25}.wood-service-strip span{display:flex;flex-direction:column;gap:4px}.wood-service-strip strong{font-size:11px;font-weight:600}.wood-service-strip small{font-size:10px;color:var(--wood-muted)}\n/* Footer keeps the original links and newsletter integrations, with the new visual language. */\n.footer{background:#292823!important;color:#f6f2ea!important;padding-top:54px!important}.footer .footer-main{max-width:none!important;padding-left:5.8%!important;padding-right:5.8%!important}.footer .wood-footer-wordmark{display:flex!important;flex-direction:column;align-items:flex-start;gap:12px;text-decoration:none!important;color:#f6f2ea!important}.footer .wood-footer-wordmark span{font-size:21px;letter-spacing:.2em;font-weight:500}.footer .footer-main h4{font-size:11px!important;letter-spacing:.14em;text-transform:uppercase}.footer a{color:inherit}.footer .footer-bottom{padding-left:5.8%!important;padding-right:5.8%!important}\n/* Reuse the existing newsletter and content pages without changing their data flow. */\n.newsletter{background:#e9e3d9!important;color:var(--wood-ink)!important}.newsletter .eyebrow{color:#796d5d!important}.newsletter h2{font-family:var(--wood-serif)!important}.newsletter form input{border-radius:0!important}.newsletter form button{border-radius:0!important}\n@media(max-width:1100px){.wood-header{padding:0 3.5%}.wood-wordmark{font-size:19px;letter-spacing:.18em}.wood-wordmark-text{font-size:19px;letter-spacing:.18em}.wood-nav{gap:14px}.wood-nav>a{font-size:11px}.wood-header-actions{gap:12px}.wood-space-section,.wood-products-section{padding-left:4%;padding-right:4%;grid-template-columns:170px minmax(0,1fr);gap:25px}.wood-product-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.wood-product-grid .product-card:nth-child(n+5){display:none}.wood-announcement-right{right:3.5%}}\n@media(max-width:780px){.wood-announcement{height:32px;font-size:9px;padding:0 12px;gap:8px}.wood-announcement-right{display:none}.wood-header{height:62px;padding:0 18px;grid-template-columns:36px 1fr auto;gap:10px}.wood-mobile-menu{display:inline-flex;justify-self:start}.wood-wordmark{justify-self:center;width:clamp(120px,38vw,170px);font-size:18px;letter-spacing:.18em}.wood-wordmark img{object-position:center}.wood-wordmark-text{font-size:18px;letter-spacing:.18em}.wood-nav{display:none;position:absolute;top:100%;left:0;right:0;height:auto;background:#fbf9f5;padding:12px 22px 24px;box-shadow:0 16px 20px #211e1714;align-items:stretch;flex-direction:column;gap:0}.wood-nav.is-open{display:flex}.wood-nav>a{min-height:47px;border-bottom:1px solid #e9e3da;justify-content:space-between;font-size:13px}.wood-header-actions{gap:11px}.wood-action-search span{display:none}.wood-header-actions button svg{width:19px;height:19px}.wood-header-actions button:first-child{display:inline-flex}.wood-header-actions button:nth-child(2){display:none}.wood-bag b{top:-6px;right:-6px}.wood-mega-menu{display:none}.wood-search-panel{top:62px;padding:12px 18px;gap:10px}.wood-search-panel input{min-width:0}.wood-hero{height:615px;min-height:0;max-height:none}.wood-hero-shade{background:linear-gradient(90deg,rgba(25,23,19,.62),rgba(25,23,19,.12)),linear-gradient(0deg,rgba(25,23,19,.28),transparent 50%)}.wood-hero-copy{left:7%;right:6%;top:49%;max-width:460px}.wood-hero-copy h1{font-size:clamp(52px,12vw,72px)}.wood-hero-copy p{font-size:13px}.wood-hero-pagination{left:7%;right:7%;bottom:18px}.wood-space-section{padding:42px 18px 48px;display:block}.wood-section-intro{display:grid;grid-template-columns:1fr auto;align-items:end;margin-bottom:20px}.wood-section-intro h2{font-size:29px;margin:0}.wood-section-intro p{grid-column:1;grid-row:2;margin:8px 0 0;font-size:12px}.wood-section-intro>a{grid-column:2;grid-row:1/3;align-self:end}.wood-space-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.wood-space-card{height:clamp(175px,51vw,260px)}.wood-space-card>span{left:12px;bottom:13px;font-size:21px}.wood-products-section{padding:5px 18px 55px;display:block}.wood-products-intro{display:none}.wood-mobile-section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}.wood-mobile-section-heading h2{font-size:29px;margin:0}.wood-mobile-section-heading>a{font-size:11px}.wood-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 12px}.wood-product-grid .product-card:nth-child(n+5){display:flex}.wood-product-grid .product-image{aspect-ratio:.79/1}.wood-product-grid .product-copy{padding-top:9px}.wood-product-grid .product-title-link h3{font-size:12px}.wood-product-grid .product-description{font-size:10px}.wood-product-grid .price strong{font-size:12px}.wood-product-grid .add{opacity:1;padding:5px 6px;min-height:27px}.wood-product-grid .add-label{font-size:9px}.wood-product-grid .heart{top:8px;right:8px}.wood-editorial{grid-template-columns:1fr}.wood-editorial-copy{padding:48px 24px 42px;order:2}.wood-editorial-copy h2{font-size:48px}.wood-editorial-image{min-height:290px;height:65vw;order:1}.wood-service-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:23px 12px;padding:25px 18px}.wood-service-strip>div{justify-content:flex-start;gap:10px}.wood-service-strip svg{width:20px}.wood-service-strip strong{font-size:10px}.wood-service-strip small{font-size:9px}.footer .footer-main{padding-left:22px!important;padding-right:22px!important}.footer .footer-bottom{padding-left:22px!important;padding-right:22px!important}.footer .wood-footer-wordmark span{font-size:18px}}\n@media(max-width:390px){.wood-wordmark{font-size:15px;letter-spacing:.16em}.wood-wordmark-text{font-size:15px;letter-spacing:.16em}.wood-header-actions{gap:8px}.wood-header-actions button svg{width:18px;height:18px}.wood-hero{height:540px}.wood-hero-copy h1{font-size:49px}.wood-space-card>span{font-size:18px}.wood-product-grid .product-bottom-row{align-items:flex-start;flex-direction:column}.wood-product-grid .add{width:100%}.wood-service-strip{grid-template-columns:1fr 1fr}}\n.wood-demo-product{min-width:0;display:flex;flex-direction:column;align-items:stretch}.wood-demo-image{aspect-ratio:.78/1;position:relative;display:block;overflow:hidden;background:#e4dfd7;color:var(--wood-ink)}.wood-demo-image img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s ease}.wood-demo-product:hover .wood-demo-image img{transform:scale(1.035)}.wood-demo-heart{position:absolute;right:12px;top:12px}.wood-demo-quick{position:absolute;bottom:0;left:0;right:0;padding:11px 6px;text-align:center;background:#fbf9f5eF;color:var(--wood-ink);font-size:11px;transform:translateY(100%);transition:transform .25s}.wood-demo-product:hover .wood-demo-quick{transform:translateY(0)}.wood-demo-name{margin-top:11px;font-size:13px;line-height:1.4;text-decoration:none;color:var(--wood-ink)}.wood-demo-product p{margin:3px 0 5px;font-size:11px;color:#827b70}.wood-demo-product>strong{font-size:12px;font-weight:500}@media(max-width:780px){.wood-demo-heart{top:8px;right:8px}.wood-demo-name{font-size:12px}.wood-demo-quick{transform:none;font-size:10px;padding:8px 4px}}\n@media(min-width:781px){.wood-hero{height:440px;min-height:0}.wood-space-section{padding-top:24px}.wood-section-intro{overflow:visible;align-self:center}.wood-section-intro h2{display:block;overflow:visible;line-height:1.12;margin:0 0 13px;padding:2px 0}}\n/* Homepage Best Sellers: clean editorial product layout matching the Oak Lounge reference. */\n.wood-product-grid .wood-home-product{min-width:0;display:flex;flex-direction:column;background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}\n/* Best Sellers image ratio matches reference: 206 x 265 */.wood-product-grid .wood-home-product-image{position:relative;width:100%;aspect-ratio:206/265;height:auto;min-height:0;overflow:hidden;background:#e4dfd7;border-radius:0}\n.wood-product-grid .wood-home-product-image>a{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:hidden}\n.wood-product-grid .wood-home-product-image img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .65s ease}\n.wood-product-grid .wood-home-product:hover .wood-home-product-image img{transform:scale(1.045)}\n.wood-product-grid .wood-home-product-quick{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:10px 8px;background:rgba(251,249,245,.94);color:var(--wood-ink);font-size:12px;letter-spacing:.01em;transform:translateY(101%);opacity:0;transition:transform .28s ease,opacity .28s ease}\n.wood-product-grid .wood-home-product:hover .wood-home-product-quick,.wood-product-grid .wood-home-product:focus-within .wood-home-product-quick{transform:translateY(0);opacity:1}\n.wood-product-grid .wood-home-product-image-link:focus-visible{outline:2px solid var(--wood-ink);outline-offset:-3px}\n.wood-product-grid .wood-home-product-heart{position:absolute;top:10px;right:10px;width:30px;height:30px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#292823;cursor:pointer}\n.wood-product-grid .wood-home-product-details{padding:11px 0 0;min-width:0}\n.wood-product-grid .wood-home-product-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}\n.wood-product-grid .wood-home-product-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;color:var(--wood-ink);font-size:13px;line-height:1.4}\n.wood-product-grid .wood-home-product-price-wrap{flex-shrink:0;display:flex;align-items:baseline;justify-content:flex-end;gap:6px;flex-wrap:wrap;min-width:0}.wood-product-grid .wood-home-product-price{color:var(--wood-ink);font-size:12px;font-weight:500;white-space:nowrap}.wood-product-grid .wood-home-product-old-price{color:#999186;font-size:10px;white-space:nowrap}.wood-product-grid .wood-home-product-discount{color:#765b3f;font-size:9px;white-space:nowrap}\n.wood-product-grid .wood-home-product-material{margin:7px 0 0;color:#827b70;font-size:11px;line-height:1.4}\n@media(max-width:780px){.wood-product-grid .wood-home-product-image{aspect-ratio:.78/1}.wood-product-grid .wood-home-product-heart{top:8px;right:8px}.wood-product-grid .wood-home-product-name{font-size:12px}.wood-product-grid .wood-home-product-price{font-size:12px}.wood-product-grid .wood-home-product-material{font-size:10px;margin-top:5px}.wood-product-grid .wood-home-product-title-row{gap:5px}}\n\n\n\n/* WOODISTRY SHOP COLLECTION */\n.wood-shop-sort-label{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:220px;color:#292823;font-family:var(--wood-sans)}\n.wood-shop-sort-caption{flex:0 0 auto;font-size:12px;color:#716b62}\n.wood-shop-sort-label select{appearance:auto;min-width:170px;max-width:100%;padding:10px 26px 10px 2px;border:0;border-bottom:1px solid #292823;border-radius:0;background:transparent;color:#292823;font:400 13px/1.4 var(--wood-sans);cursor:pointer;outline-offset:4px}\n.wood-shop-sort-label select:focus-visible{outline:1px solid #8d806e}\n.wood-shop-page .breadcrumbs a{color:inherit;text-decoration:none}\n.wood-shop-title{align-items:flex-end;gap:32px}\n.wood-shop-title h1{max-width:900px;font-family:Georgia,"Times New Roman",serif!important;font-size:clamp(28px,3vw,42px)!important;font-weight:400!important;line-height:1.12!important;letter-spacing:normal!important}\n.wood-shop-title p{max-width:620px}\n.wood-shop-sort-label select{min-width:170px}\n.wood-shop-filters{display:flex;gap:30px;align-items:center;overflow-x:auto;white-space:nowrap;scrollbar-width:none}\n.wood-shop-filters::-webkit-scrollbar{display:none}\n.wood-shop-filters a{flex:0 0 auto;text-decoration:none}\n.wood-shop-filters a.active{color:#292824;border-bottom-color:#292824}\n.wood-shop-result-count{margin:22px 0 18px;color:#777167;font-size:12px;letter-spacing:.04em}\n.wood-shop-grid{align-items:start}\n.wood-shop-empty{grid-column:1/-1;min-height:300px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:48px 0 64px;border-top:1px solid #e5dfd5}\n.wood-shop-empty h2{margin:12px 0;font-family:Georgia,\"Times New Roman\",serif;font-size:clamp(28px,3vw,42px);font-weight:400;line-height:1.12;color:#292824}\n.wood-shop-empty p{max-width:470px;margin:0;color:#777167;font-size:15px;line-height:1.8}\n.wood-shop-reset{display:inline-flex;align-items:center;gap:12px;margin-top:24px;padding:13px 0;border-bottom:1px solid #292824;color:#292824;text-decoration:none;font-size:13px}\n.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}\n@media(max-width:780px){.wood-shop-title{align-items:flex-start;flex-direction:column;gap:20px}.wood-shop-title h1{font-size:clamp(28px,3vw,42px)!important}.wood-shop-filters{gap:22px}.wood-shop-empty{min-height:240px;padding:34px 0 48px}.wood-shop-result-count{margin:18px 0 14px}}
+/* Inline sign-in prompt shown inside the cart when a guest clicks Checkout. */
+.xaaj-checkout-signin-prompt{margin:18px 0 4px;padding:25px 22px;background:#f3f0ea;border:1px solid #e4ddd2;color:#292823}
+.xaaj-checkout-signin-prompt .eyebrow{display:block;margin-bottom:12px;color:#b34d32;font-size:9px;font-weight:600;letter-spacing:.24em;text-transform:uppercase}
+.xaaj-checkout-signin-prompt h3{margin:0 0 10px;font:400 clamp(25px,2.2vw,34px)/1.08 Georgia,"Times New Roman",serif;letter-spacing:-.025em}
+.xaaj-checkout-signin-prompt p{margin:0 0 19px;color:#625d55;font:400 13px/1.7 var(--wood-sans)}
+.xaaj-checkout-signin-prompt .xaaj-checkout-signin-button{display:inline-flex;align-items:center;justify-content:center;gap:14px;min-height:48px;padding:0 20px;background:#292823;color:#fbf9f5;text-decoration:none;font-size:11px}
+.xaaj-checkout-signin-prompt .xaaj-checkout-signin-button:hover{background:#4a463e}
+@media(max-width:780px){.xaaj-checkout-signin-prompt{padding:21px 17px}.xaaj-checkout-signin-prompt h3{font-size:27px}.xaaj-checkout-signin-prompt .xaaj-checkout-signin-button{width:100%;box-sizing:border-box}}
 /* Shop by Space: responsive cards with collection labels kept fully visible. */
 .wood-space-section,.wood-space-grid{min-width:0;width:100%;}
 .wood-space-grid{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:clamp(8px,1vw,14px);}
@@ -8646,12 +9102,12 @@ const WOODISTRY_FOOTER_CSS = `
   min-width: 150px;
   padding: 0 22px;
   border: 0;
-  background: #29372e;
-  color: #fbf9f5;
+  background: #efedeb;
+  color: #292823;
   font: 500 12px var(--wood-sans);
   transition: background .2s ease;
 }
-.newsletter form button:hover:not(:disabled) { background: #405044; }
+.newsletter form button:hover:not(:disabled) { background: #e5e2df; }
 .newsletter form button:disabled { opacity: .7; }
 @media(max-width:780px) {
   .newsletter { padding: 54px 20px 60px; }

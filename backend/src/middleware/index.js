@@ -8,42 +8,65 @@ import { env } from '../config/env.js'
 
 // Current Woodistry storefront categories.
 const WOODISTRY_CATEGORY_MAP = {
-  'Dining & Serving': [
-    'Serving Trays',
-    'Serving Platters',
-    'Platters',
-    'Cake Stands',
-    'Tea Coasters',
-    'Cups & Mugs',
-    'Salad Bowls',
-    'Napkin Holders'
-  ],
-  'Kitchen Essentials': [
+  Kitchen: [
     'Spice Boxes',
     'Chopping Boards',
     'Mortar & Pestle',
-    'Serving & Cooking Spoons',
+    'Cooking & Serving Spoons',
+    'Kitchen Organizers',
     'Cutlery Holders',
-    'Kitchen Organisers'
+    'Utensil Holders'
   ],
-  'Storage & Containers': [
+  'Dining & Serving': [
+    'Serving Trays',
+    'Serving Platters',
+    'Serving Boards',
+    'Salad & Serving Bowls',
+    'Cake Stands',
+    'Lazy Susans',
+    'Tea Coasters',
+    'Cups & Mugs',
+    'Napkin Holders'
+  ],
+  Storage: [
     'Dry Fruit Boxes',
-    'Bowls & Jars',
+    'Wooden Jars & Canisters',
+    'Glass Jars',
     'Refreshment Jars',
     'Casseroles',
-    'Folding & Fruit Baskets'
+    'Fruit Baskets',
+    'Storage Boxes'
+  ],
+  'Home Decor': [
+    'Wall Shelves',
+    'Keepsake Boxes',
+    'Jewelry Boxes',
+    'Photo Frames',
+    'Wall Mirrors',
+    'Wooden Figurines',
+    'Wooden Carvings',
+    'Wall Plaques',
+    'Candle Holders'
+  ],
+  Gifts: [
+    'Gift Sets',
+    'Kitchen Gift Sets',
+    'Host Gifts',
+    'Spice Gift Sets',
+    'Personalized Gifts'
   ]
 }
 
-// Keep legacy furniture categories accepted so older product data and
-// existing update flows are not rejected while the catalogue is migrated.
+// Keep legacy categories accepted so existing product records and older
+// clients can still update products during the catalogue migration.
 const LEGACY_WOODISTRY_CATEGORIES = [
+  'Kitchen Essentials',
+  'Storage & Containers',
   'Living Room',
   'Sofas & Chairs',
   'Dining',
   'Bedroom',
-  'Tables',
-  'Storage'
+  'Tables'
 ]
 
 const WOODISTRY_CATEGORIES = [
@@ -468,23 +491,19 @@ export const productSchema = z.object({
         })
       }
 
-      // Validate category/subcategory combinations for Woodistry's current
-      // catalogue. Legacy category values remain accepted for old products.
+      // If a subcategory is supplied, ensure it belongs to the selected
+      // current category. Subcategory remains optional in the Admin form.
       const allowedSubcategories = WOODISTRY_CATEGORY_MAP[data.category]
-      if (allowedSubcategories) {
-        if (!data.subcategory) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['subcategory'],
-            message: 'Please select a subcategory'
-          })
-        } else if (!allowedSubcategories.includes(data.subcategory)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['subcategory'],
-            message: 'Subcategory does not belong to the selected category'
-          })
-        }
+      if (
+        allowedSubcategories &&
+        data.subcategory &&
+        !allowedSubcategories.includes(data.subcategory)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['subcategory'],
+          message: 'Subcategory does not belong to the selected category'
+        })
       }
 
       // When the Admin UI supplies a discount, ensure the price matches it.

@@ -1,32 +1,80 @@
 import mongoose from 'mongoose'
 
-// WOODISTRY product categories shown in the Admin Add/Edit Product form.
-// Legacy furniture categories are retained so existing records remain valid.
+// WOODISTRY PRODUCT CATEGORIES
+// Legacy categories are retained for existing product compatibility.
 const WOODISTRY_CATEGORIES = [
+  // Current Woodistry categories
+  'Kitchen',
   'Dining & Serving',
+  'Storage',
+  'Home Decor',
+  'Gifts',
+
+  // Previous categories retained for existing products
   'Kitchen Essentials',
   'Storage & Containers',
-
-  // Legacy categories retained for compatibility with older products.
   'Living Room',
   'Sofas & Chairs',
   'Dining',
   'Bedroom',
-  'Tables',
-  'Storage'
+  'Tables'
 ]
 
+// PRODUCT SUBCATEGORIES
 const PRODUCT_SUBCATEGORIES = {
+  Kitchen: [
+    'Spice Boxes',
+    'Chopping Boards',
+    'Mortar & Pestle',
+    'Cooking & Serving Spoons',
+    'Kitchen Organizers',
+    'Cutlery Holders',
+    'Utensil Holders'
+  ],
+
   'Dining & Serving': [
     'Serving Trays',
     'Serving Platters',
-    'Platters',
+    'Serving Boards',
+    'Salad & Serving Bowls',
     'Cake Stands',
+    'Lazy Susans',
     'Tea Coasters',
     'Cups & Mugs',
-    'Salad Bowls',
     'Napkin Holders'
   ],
+
+  Storage: [
+    'Dry Fruit Boxes',
+    'Wooden Jars & Canisters',
+    'Glass Jars',
+    'Refreshment Jars',
+    'Casseroles',
+    'Fruit Baskets',
+    'Storage Boxes'
+  ],
+
+  'Home Decor': [
+    'Wall Shelves',
+    'Keepsake Boxes',
+    'Jewelry Boxes',
+    'Photo Frames',
+    'Wall Mirrors',
+    'Wooden Figurines',
+    'Wooden Carvings',
+    'Wall Plaques',
+    'Candle Holders'
+  ],
+
+  Gifts: [
+    'Gift Sets',
+    'Kitchen Gift Sets',
+    'Host Gifts',
+    'Spice Gift Sets',
+    'Personalized Gifts'
+  ],
+
+  // Previous subcategories retained for compatibility
   'Kitchen Essentials': [
     'Spice Boxes',
     'Chopping Boards',
@@ -35,12 +83,24 @@ const PRODUCT_SUBCATEGORIES = {
     'Cutlery Holders',
     'Kitchen Organisers'
   ],
+
   'Storage & Containers': [
     'Dry Fruit Boxes',
     'Bowls & Jars',
     'Refreshment Jars',
     'Casseroles',
     'Folding & Fruit Baskets'
+  ],
+
+  Dining: [
+    'Serving Trays',
+    'Serving Platters',
+    'Platters',
+    'Cake Stands',
+    'Tea Coasters',
+    'Cups & Mugs',
+    'Salad Bowls',
+    'Napkin Holders'
   ]
 }
 
@@ -105,6 +165,7 @@ const productSchema = new mongoose.Schema(
     },
 
     // PRODUCT SUBCATEGORY
+    // Optional: products can be saved with only a main category.
     subcategory: {
       type: String,
       trim: true,
