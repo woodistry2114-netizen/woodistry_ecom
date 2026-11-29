@@ -27,82 +27,266 @@ const router = Router()
 // Current categories used by the Woodistry storefront and admin form.
 
 // Current Woodistry categories used by the storefront and admin form.
+
 const PRODUCT_SUBCATEGORIES = Object.freeze({
+
   Kitchen: Object.freeze([
+
     'Spice Boxes',
+
     'Chopping Boards',
+
     'Mortar & Pestle',
+
     'Cooking & Serving Spoons',
+
     'Kitchen Organizers',
+
     'Cutlery Holders',
+
     'Utensil Holders'
+
   ]),
 
   'Dining & Serving': Object.freeze([
+
     'Serving Trays',
+
     'Serving Platters',
+
     'Serving Boards',
+
     'Salad & Serving Bowls',
+
     'Cake Stands',
+
     'Lazy Susans',
+
     'Tea Coasters',
+
     'Cups & Mugs',
+
     'Napkin Holders'
+
   ]),
 
   Storage: Object.freeze([
+
     'Dry Fruit Boxes',
+
     'Wooden Jars & Canisters',
+
     'Glass Jars',
+
     'Refreshment Jars',
+
     'Casseroles',
+
     'Fruit Baskets',
+
     'Storage Boxes'
+
   ]),
 
   'Home Decor': Object.freeze([
+
     'Wall Shelves',
+
     'Keepsake Boxes',
+
     'Jewelry Boxes',
+
     'Photo Frames',
+
     'Wall Mirrors',
+
     'Wooden Figurines',
+
     'Wooden Carvings',
+
     'Wall Plaques',
+
     'Candle Holders'
+
   ]),
 
   Gifts: Object.freeze([
+
     'Gift Sets',
+
     'Kitchen Gift Sets',
+
     'Host Gifts',
+
     'Spice Gift Sets',
+
     'Personalized Gifts'
+
   ])
+
 })
 
 const WOODISTRY_CATEGORIES = Object.freeze(
+
   Object.keys(PRODUCT_SUBCATEGORIES)
+
 )
 
 // Legacy category values remain accepted for existing products.
+
 // They are not returned by the current categories endpoint.
+
 const LEGACY_WOODISTRY_CATEGORIES = Object.freeze([
+
   'Kitchen Essentials',
+
   'Storage & Containers',
+
   'Living Room',
+
   'Sofas & Chairs',
+
   'Dining',
+
   'Bedroom',
+
   'Tables'
+
 ])
 
 const ALL_ALLOWED_CATEGORIES = new Set([
+
   ...WOODISTRY_CATEGORIES,
+
   ...LEGACY_WOODISTRY_CATEGORIES
+
 ])
 
 const roundMoney = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100
+
+
+// ============================================================
+// PRODUCT SIZE VARIANT HELPERS
+// ============================================================
+
+const normalizeAndValidateVariants = async (variants, currentProductId = null) => {
+  if (!Array.isArray(variants)) {
+    return {
+      error: 'Variants must be provided as an array.'
+    }
+  }
+
+  if (variants.length === 0) return { variants: [] }
+
+  const normalized = []
+  const seenSkus = new Set()
+
+  for (let index = 0; index < variants.length; index += 1) {
+    const item = variants[index] || {}
+    const sizeName = String(item.sizeName || '').trim()
+    const sku = String(item.sku || '').trim().toUpperCase()
+    const mrp = Number(item.mrp)
+    const discountPercent = Number(item.discountPercent ?? 0)
+    const submittedPrice = item.price === undefined || item.price === ''
+      ? NaN
+      : Number(item.price)
+    const stock = Number(item.stock ?? 0)
+    const dimensions = item.dimensions || {}
+    const width = Number(dimensions.width)
+    const length = Number(dimensions.length)
+    const height = Number(dimensions.height)
+    const unit = String(dimensions.unit || 'inch').toLowerCase()
+
+    if (!sizeName || !sku) {
+      return { error: `Variant ${index + 1}: size name and SKU are required.` }
+    }
+
+    if (seenSkus.has(sku)) {
+      return { error: `Duplicate SKU "${sku}" found in the submitted variants.` }
+    }
+    seenSkus.add(sku)
+
+    if (!Number.isFinite(mrp) || mrp < 0) {
+      return { error: `Variant ${index + 1}: enter a valid MRP.` }
+    }
+
+    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+      return { error: `Variant ${index + 1}: discount must be between 0 and 100%.` }
+    }
+
+    const price = Number.isFinite(submittedPrice)
+      ? roundMoney(submittedPrice)
+      : roundMoney(mrp * (1 - discountPercent / 100))
+
+    if (price < 0 || price > mrp) {
+      return { error: `Variant ${index + 1}: selling price cannot be higher than MRP.` }
+    }
+
+    if (!Number.isInteger(stock) || stock < 0) {
+      return { error: `Variant ${index + 1}: stock must be a whole number of 0 or more.` }
+    }
+
+    if (
+      !Number.isFinite(width) || width <= 0 ||
+      !Number.isFinite(length) || length <= 0 ||
+      !Number.isFinite(height) || height <= 0
+    ) {
+      return { error: `Variant ${index + 1}: width, length and height must be greater than 0.` }
+    }
+
+    if (!['inch', 'cm'].includes(unit)) {
+      return { error: `Variant ${index + 1}: dimensions unit must be inch or cm.` }
+    }
+
+    normalized.push({
+      sizeName,
+      sku,
+      dimensions: { width, length, height, unit },
+      mrp,
+      discountPercent,
+      price,
+      stock,
+      isActive: item.isActive !== false
+    })
+  }
+
+  const skus = normalized.map(variant => variant.sku)
+  const skuQuery = { 'variants.sku': { $in: skus } }
+
+  if (currentProductId) {
+    skuQuery._id = { $ne: currentProductId }
+  }
+
+  const existingSkuProduct = await Product.findOne(skuQuery).select('name variants.sku').lean()
+
+  if (existingSkuProduct) {
+    const conflictingSku = existingSkuProduct.variants?.find(variant =>
+      skus.includes(String(variant.sku || '').toUpperCase())
+    )?.sku
+
+    return {
+      error: `SKU "${conflictingSku || ''}" is already used by another product.`
+    }
+  }
+
+  return { variants: normalized }
+}
+
+const syncLegacyPricingFromFirstVariant = (productData, variants) => {
+  if (!Array.isArray(variants) || variants.length === 0) return productData
+
+  // Keep legacy fields in sync so existing product cards, sorting and integrations
+  // continue to work until the storefront is updated to read selected variants.
+  const firstActiveVariant = variants.find(variant => variant.isActive) || variants[0]
+
+  productData.mrp = firstActiveVariant.mrp
+  productData.discountPercent = firstActiveVariant.discountPercent
+  productData.price = firstActiveVariant.price
+  productData.stock = variants.reduce((total, variant) => total + Number(variant.stock || 0), 0)
+  productData.compareAtPrice = firstActiveVariant.mrp
+
+  return productData
+}
 
 // ============================================================
 
@@ -645,11 +829,8 @@ router.get(
     ) {
 
       filter.price = {
-
         ...(filter.price || {}),
-
         $gte: Math.max(0, min)
-
       }
 
     }
@@ -1105,9 +1286,19 @@ router.post(
   asyncHandler(async (req, res) => {
 
     const productData = {
+      ...req.validated.body,
+      // Preserve variants even if the existing product validation schema
+      // does not yet include this field.
+      ...(req.body.variants !== undefined ? { variants: req.body.variants } : {})
+    }
 
-      ...req.validated.body
-
+    if (productData.variants !== undefined) {
+      const variantResult = await normalizeAndValidateVariants(productData.variants)
+      if (variantResult.error) {
+        return res.status(422).json({ success: false, message: variantResult.error })
+      }
+      productData.variants = variantResult.variants
+      syncLegacyPricingFromFirstVariant(productData, productData.variants)
     }
 
     const mrp = Number(productData.mrp)
@@ -1271,9 +1462,19 @@ router.patch(
     }
 
     const updateData = {
-
       ...req.body
+    }
 
+    if (updateData.variants !== undefined) {
+      const variantResult = await normalizeAndValidateVariants(
+        updateData.variants,
+        product._id
+      )
+      if (variantResult.error) {
+        return res.status(422).json({ success: false, message: variantResult.error })
+      }
+      updateData.variants = variantResult.variants
+      syncLegacyPricingFromFirstVariant(updateData, updateData.variants)
     }
 
     delete updateData._id
@@ -1319,10 +1520,15 @@ router.patch(
     const allowedSubcategories = PRODUCT_SUBCATEGORIES[finalCategory]
 
     if (
+
       categoryFieldsChanged &&
+
       finalSubcategory &&
+
       allowedSubcategories &&
+
       !allowedSubcategories.includes(finalSubcategory)
+
     ) {
 
       return res.status(422).json({

@@ -422,7 +422,7 @@ router.post(
           'INR',
 
         receipt:
-          `xaaj_${req.user.id}_${Date.now()}`
+          `woodistry_${req.user.id}_${Date.now()}`
       })
 
 
@@ -829,7 +829,7 @@ router.post(
           customerEmail,
 
         subject:
-          'XAAJ - Payment Confirmed',
+          'WOODISTRY - Payment Confirmed',
 
         html: `
           <div style="
@@ -888,7 +888,7 @@ router.post(
             <p>
               Thank you for shopping with
               <strong>
-                XAAJ
+                WOODISTRY
               </strong>.
             </p>
 

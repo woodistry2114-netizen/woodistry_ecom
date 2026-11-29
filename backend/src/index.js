@@ -1,5 +1,5 @@
 // ============================================================
-// XAAJ Backend - Main Server File
+// WOODISTRY Backend - Main Server File
 // ============================================================
 
 // -------------------------
@@ -188,7 +188,7 @@ app.get(
 
     res.json({
       success: true,
-      service: 'xaaj-api',
+      service: 'woodistry-api',
       timestamp:
         new Date().toISOString()
     })
@@ -304,7 +304,7 @@ app.use(
 // POST /api/contact
 //
 // This sends:
-// 1. Customer enquiry → XAAJ admin
+// 1. Customer enquiry → WOODISTRY admin
 // 2. Thank-you email → Customer
 // -------------------------
 app.use(
@@ -377,7 +377,7 @@ if (
     () => {
 
       console.log(
-        `[XAAJ] API listening on port ${env.port}`
+        `[WOODISTRY] API listening on port ${env.port}`
       )
 
     }
@@ -393,7 +393,7 @@ if (
 async function shutdown(signal) {
 
   console.log(
-    `[XAAJ] ${signal} received`
+    `[WOODISTRY] ${signal} received`
   )
 
   if (server) {

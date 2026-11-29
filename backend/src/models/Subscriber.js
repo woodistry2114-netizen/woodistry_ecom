@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 
 // ============================================================
-// XAAJ NEWSLETTER SUBSCRIBER SCHEMA
+// WOODISTRY NEWSLETTER SUBSCRIBER SCHEMA
 // ============================================================
 
 const subscriberSchema = new mongoose.Schema(

@@ -53,7 +53,7 @@ const blogSchema = new mongoose.Schema(
       required: true,
       trim: true,
       maxlength: 100,
-      default: 'XAAJ Editorial'
+      default: 'Woodistry Editorial'
     },
 
     publishDate: {

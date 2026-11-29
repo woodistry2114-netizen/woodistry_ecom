@@ -90,6 +90,15 @@ const money = value => new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2
 }).format(Number(value) || 0)
 
+// Checkout stores/displays the national 10-digit number separately.
+// Remove India's +91 country code when it is included in a saved address.
+const normalizeCheckoutPhone = value => {
+  const digits = String(value ?? '').replace(/\D/g, '')
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2)
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1)
+  return digits
+}
+
 
 // ============================================================
 // IMAGE URLs
@@ -1754,7 +1763,7 @@ function Home() {
                 <p>Finishes and treatments can help resist wear where specified.</p>
               </article>
             </div>
-            <Link className="wood-durability-link" to="/about">
+            <Link className="wood-durability-link" to="/about#materials-quality">
               Discover our materials <ArrowRight size={15} />
             </Link>
           </div>
@@ -1921,7 +1930,6 @@ function Home() {
               to long conversations around the table, every piece should leave room for life to happen.
               We believe good design is not just how something looks, but how it lives with you.
             </p>
-            <Link className="wood-outline-button" to="/about">Read our story <ArrowRight size={15}/></Link>
           </div>
           <div className="wood-editorial-image">
             <WoodistryImage
@@ -2386,21 +2394,19 @@ function ContactForm() {
                 <div className="woodistry-contact-aside-list">
                   <div className="woodistry-contact-aside-item">
                     <small>Email support</small>
-                    <strong>hello@woodistry.com</strong>
-                    <span className="woodistry-contact-placeholder">Temporary placeholder. Replace with official email.</span>
+                    <a href="mailto:woodistry2114@gmail.com"><strong>Woodistry2114@gmail.com</strong></a>
                   </div>
                   <div className="woodistry-contact-aside-item">
                     <small>Phone / WhatsApp</small>
-                    <strong>+1 (000) 000-0000</strong>
-                    <span className="woodistry-contact-placeholder">Temporary placeholder. Replace with official number.</span>
+                    <a href="https://wa.me/16465752652" target="_blank" rel="noreferrer"><strong>+1 (646) 575-2652</strong></a>
                   </div>
                   <div className="woodistry-contact-aside-item">
                     <small>Location</small>
                     <strong>United States</strong>
-                    <span className="woodistry-contact-placeholder">Temporary placeholder. Add the business address when confirmed.</span>
+
                   </div>
                 </div>
-                <p className="woodistry-contact-footnote">Please note: the contact details shown here are placeholders and are not active support channels.</p>
+
               </div>
             </aside>
           </div>
@@ -2520,9 +2526,9 @@ function Footer() {
             <p className="wood-footer-brand-note">Considered furniture for living</p>
             <p className="wood-footer-tagline">Timeless furniture for a more considered home. Thoughtfully designed, beautifully made, and built for living.</p>
             <div className="wood-footer-social" aria-label="Follow Woodistry">
-              <a href="https://www.instagram.com/" target="_blank" rel="noreferrer" aria-label="Instagram" title="Instagram"><FaInstagram size={18} /></a>
-              <a href="mailto:customercare@xaaj.in" aria-label="Email Woodistry" title="Email"><Mail size={18} /></a>
-              <a href="https://wa.me/919899446117" target="_blank" rel="noreferrer" aria-label="WhatsApp" title="WhatsApp"><FaWhatsapp size={18} /></a>
+              <a href="https://www.instagram.com/woodistryhome?dlrf=MTN1ODJncnQ5eWl4aA==" target="_blank" rel="noreferrer" aria-label="Instagram" title="Instagram"><FaInstagram size={18} /></a>
+              <a href="mailto:woodistry2114@gmail.com" aria-label="Email Woodistry" title="Email"><Mail size={18} /></a>
+              <a href="https://wa.me/16465752652" target="_blank" rel="noreferrer" aria-label="WhatsApp" title="WhatsApp"><FaWhatsapp size={18} /></a>
             </div>
           </div>
           <nav className="wood-footer-column" aria-label="Explore Woodistry">
@@ -2732,83 +2738,69 @@ function Shop() {
     { label: 'Gifts', value: 'Gifts' }
   ]
 
-  const normalized = value => String(value || '').trim().toLowerCase()
+  // Normalize only the assigned category/subcategory values.
+  // Do not infer a category from product names, descriptions, tags, or keywords:
+  // that caused products such as "Full Carving Box..." to leak into Home Decor.
+  const normalized = value => String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+  const categoryAliases = {
+    'kitchen essentials': 'kitchen',
+    'storage and containers': 'storage',
+    'dining': 'dining and serving',
+    'dining and serving': 'dining and serving',
+    'home decor': 'home decor',
+    'gift': 'gifts'
+  }
+
+  const canonicalCategory = value => {
+    const key = normalized(value)
+    return categoryAliases[key] || key
+  }
+
+  const getAssignedValues = value => {
+    if (Array.isArray(value)) return value.flatMap(getAssignedValues)
+    if (value && typeof value === 'object') {
+      const candidate = value.name || value.label || value.title || value.value || value.slug
+      return candidate ? getAssignedValues(candidate) : []
+    }
+    return value === undefined || value === null || String(value).trim() === ''
+      ? []
+      : [String(value).trim()]
+  }
+
   const categoryMatches = (product, selected) => {
     if (!selected) return true
-    const target = normalized(selected)
-    const fields = [
-      product.category, product.room, product.collection,
-      product.subcategory, product.subCategory, product.type, product.productType,
-      product.name, product.title,
-      ...(Array.isArray(product.tags) ? product.tags : [product.tags])
-    ].map(normalized).filter(Boolean)
-    if (fields.some(value => value.includes(target))) return true
 
-    // Map each website menu label to the wording commonly found in product names/categories.
-    // This lets the menu work even when catalogue naming varies slightly.
-    const aliases = {
-      'kitchen': ['spice box', 'spice', 'chopping board', 'cutting board', 'mortar', 'pestle', 'spoon', 'utensil', 'cutlery holder', 'kitchen organiser', 'kitchen organizer', 'kitchen rack', 'organiser', 'organizer'],
-      'dining & serving': ['serving tray', 'tray', 'platter', 'serving board', 'cake stand', 'lazy susan', 'coaster', 'cup', 'mug', 'salad bowl', 'bowl', 'napkin holder'],
-      'storage': ['dry fruit', 'casserole', 'bowl', 'jar', 'canister', 'basket', 'storage box'],
-      'home decor': ['wall shelf', 'keepsake', 'jewelry box', 'jewellery box', 'photo frame', 'wall mirror', 'figurine', 'carving', 'wall plaque', 'candle holder'],
-      'gifts': ['gift set', 'host gift', 'spice gift', 'personalized gift', 'personalised gift'],
-      'kitchen essentials': ['spice box', 'spice', 'chopping board', 'cutting board', 'mortar', 'pestle', 'spoon', 'utensil', 'cutlery holder', 'kitchen organiser', 'kitchen organizer', 'kitchen rack', 'organiser', 'organizer'],
-      'storage & containers': ['dry fruit', 'casserole', 'bowl', 'jar', 'basket'],
-      'serving trays': ['tray'],
-      'serving platters': ['serving platter', 'leaf serving platter', 'serving platter with'],
-      'platters': ['platter'],
-      'cake stands': ['cake stand'],
-      'tea coasters': ['coaster'],
-      'cups & mugs': ['cup', 'mug'],
-      'salad bowls': ['salad bowl', 'bowl'],
-      'napkin holders': ['napkin holder', 'tissue holder'],
-      'spice boxes': ['spice box', 'spice'],
-      'spice box products': ['spice box', 'spice'],
-      'chopping boards': ['chopping board', 'cutting board'],
-      'mortar & pestle': ['mortar', 'pestle'],
-      'serving & cooking spoons': ['serving spoon', 'cooking spoon', 'spoon', 'utensil'],
-      'cutlery holders': ['cutlery holder', 'cutlery stand', 'spoon holder', 'utensil holder'],
-      'kitchen organisers': ['kitchen organiser', 'kitchen organizer', 'kitchen rack', 'organiser', 'organizer'],
-      'dry fruit boxes': ['dry fruit box', 'dry fruits box', 'dry fruit', 'dry fruits'],
-      'bowls & jars': ['bowl', 'jar'],
-      'refreshment jars': ['refreshment jar', 'jar'],
-      'casseroles': ['casserole'],
-      'folding & fruit baskets': ['basket'],
-      'cooking & serving spoons': ['serving spoon', 'cooking spoon', 'spoon', 'utensil'],
-      'kitchen organizers': ['kitchen organizer', 'kitchen organiser', 'organizer', 'organiser', 'kitchen rack'],
-      'utensil holders': ['utensil holder', 'spoon holder', 'cutlery holder'],
-      'serving boards': ['serving board', 'wooden board', 'cheese board'],
-      'salad & serving bowls': ['salad bowl', 'serving bowl', 'bowl'],
-      'lazy susans': ['lazy susan', 'turntable'],
-      'wooden jars & canisters': ['wooden jar', 'wood jar', 'canister'],
-      'glass jars': ['glass jar'],
-      'fruit baskets': ['fruit basket', 'basket'],
-      'storage boxes': ['storage box', 'wooden box', 'box'],
-      'wall shelves': ['wall shelf', 'shelf'],
-      'keepsake boxes': ['keepsake box'],
-      'jewelry boxes': ['jewelry box', 'jewellery box'],
-      'photo frames': ['photo frame', 'picture frame'],
-      'wall mirrors': ['wall mirror', 'mirror'],
-      'wooden figurines': ['figurine', 'wooden figure'],
-      'wooden carvings': ['wood carving', 'carving'],
-      'wall plaques': ['wall plaque', 'plaque'],
-      'candle holders': ['candle holder'],
-      'gift sets': ['gift set'],
-      'kitchen gift sets': ['kitchen gift', 'kitchen set'],
-      'host gifts': ['host gift', 'hosting gift'],
-      'spice gift sets': ['spice gift', 'spice set'],
-      'personalized gifts': ['personalized gift', 'personalised gift']
-    }
-    return (aliases[target] || []).some(alias => fields.some(value => value.includes(alias)))
+    const target = canonicalCategory(selected)
+    const assignedCategories = [
+      product.category,
+      product.categoryName,
+      product.parentCategory,
+      product.categories
+    ].flatMap(getAssignedValues)
+
+    // Strict match against explicit category mapping only.
+    return assignedCategories.some(value => canonicalCategory(value) === target)
   }
 
   const subcategoryMatches = (product, selected) => {
     if (!selected) return true
+
     const target = normalized(selected)
-    const assigned = normalized(product.subcategory || product.subCategory || product.sub_category)
-    if (assigned) return assigned === target || assigned.includes(target) || target.includes(assigned)
-    // Older catalogue items may not have subcategory saved yet; use their name/tags as a fallback.
-    return categoryMatches(product, selected)
+    const assignedSubcategories = [
+      product.subcategory,
+      product.subCategory,
+      product.sub_category,
+      product.subcategoryName
+    ].flatMap(getAssignedValues)
+
+    // Never guess a missing subcategory from product name or tags.
+    return assignedSubcategories.some(value => normalized(value) === target)
   }
 
   const originalProducts = Array.isArray(liveProducts) ? liveProducts : []
@@ -2993,6 +2985,7 @@ function Product() {
   const [selectedImage, setSelectedImage] = useState('')
   const [qty, setQty] = useState(1)
   const [detailCartPulse, setDetailCartPulse] = useState(false)
+  const [selectedVariantId, setSelectedVariantId] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -3023,6 +3016,10 @@ function Product() {
           ? raw.images.filter(Boolean)
           : []
 
+        const activeVariants = Array.isArray(raw.variants)
+          ? raw.variants.filter(variant => variant && variant.isActive !== false)
+          : []
+
         setProduct({
           ...raw,
           id: raw._id,
@@ -3036,6 +3033,8 @@ function Product() {
         })
 
         setSelectedImage(productImages[0] || '')
+        setSelectedVariantId(String(activeVariants[0]?._id || activeVariants[0]?.id || activeVariants[0]?.sku || (activeVariants.length ? 'variant-0' : '')))
+        setQty(1)
       } catch (error) {
         if (!cancelled) {
           console.error('Product load error:', error)
@@ -3052,6 +3051,26 @@ function Product() {
       cancelled = true
     }
   }, [slug])
+
+  const availableVariants = Array.isArray(product?.variants)
+    ? product.variants.filter(variant => variant && variant.isActive !== false)
+    : []
+  const hasVariants = availableVariants.length > 0
+  const selectedVariant = hasVariants
+    ? availableVariants.find((variant, index) =>
+        String(variant._id || variant.id || variant.sku || `variant-${index}`) === String(selectedVariantId)
+      ) || availableVariants[0]
+    : null
+
+  const displayPrice = Number(selectedVariant?.price ?? product?.price ?? 0)
+  const displayMrp = Number(selectedVariant?.mrp ?? product?.mrp ?? product?.compareAtPrice ?? 0)
+  const displayStock = Number(selectedVariant?.stock ?? product?.stock ?? 0)
+  const displaySku = selectedVariant?.sku || product?.sku || ''
+  const displayDiscount = selectedVariant?.discountPercent ?? product?.discountPercent ?? 0
+  const showVariantDiscount =
+    (product?.showDiscountPercent === true || product?.showDiscountToCustomers === true) &&
+    displayMrp > displayPrice &&
+    displayMrp > 0
 
   const relatedProducts = liveProducts
     .filter(item => {
@@ -3125,6 +3144,24 @@ function Product() {
 
   return (
     <>
+      <style>{WOODISTRY_SHOP_CARD_CSS}</style>
+      <style>{`
+        .wood-product-variant-picker{margin:22px 0 18px;padding:18px 0;border-top:1px solid #ded8ce;border-bottom:1px solid #ded8ce}
+        .wood-product-variant-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+        .wood-product-variant-heading span{font-size:10px;letter-spacing:.16em;color:#716b62}
+        .wood-product-variant-heading strong{font-size:12px;font-weight:600;color:#292823}
+        .wood-product-variant-options{display:flex;flex-wrap:wrap;gap:9px}
+        .wood-product-variant-option{position:relative;min-width:105px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 13px;border:1px solid #d8d1c6;background:#fbf9f5;color:#292823;text-align:left;cursor:pointer;transition:border-color .2s,background .2s}
+        .wood-product-variant-option.is-selected{border-color:#292823;background:#eee9e0}
+        .wood-product-variant-option:disabled{opacity:.48;cursor:not-allowed;text-decoration:line-through}
+        .wood-product-variant-option span{font-size:12px;font-weight:600}
+        .wood-product-variant-option small{font-size:11px;color:#716b62}
+        .wood-product-variant-option em{font-size:9px;font-style:normal;color:#9a493b}
+        .wood-product-variant-meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:13px;color:#716b62;font-size:11px;line-height:1.6}
+        .wood-product-stock-note{margin:12px 0;color:#716b62;font-size:11px}
+        .detail-add-button:disabled{opacity:.55;cursor:not-allowed}
+        @media(max-width:600px){.wood-product-variant-option{flex:1 1 calc(50% - 9px);min-width:0}}
+      `}</style>
       <Header />
 
       <main className="page">
@@ -3226,21 +3263,66 @@ function Product() {
                 )}
               />
 
-              {/* Selling price is always visible; MRP and discount are opt-in customer displays. */}
+              {/* Selected variant controls the price shown to the customer. */}
               <div className="detail-price">
-                <strong>{money(product.price)}</strong>
-                {(product.showDiscountPercent === true || product.showDiscountToCustomers === true) &&
-                  Number(product.old ?? product.mrp ?? product.compareAtPrice ?? 0) > Number(product.price || 0) && (
-                    <>
-                      <del style={{ marginLeft: '10px' }}>
-                        MRP {money(product.old ?? product.mrp ?? product.compareAtPrice)}
-                      </del>
-                      <span className="detail-discount-badge" style={{ marginLeft: '10px' }}>
-                        {Math.round(((Number(product.old ?? product.mrp ?? product.compareAtPrice) - Number(product.price || 0)) / Number(product.old ?? product.mrp ?? product.compareAtPrice)) * 100)}% off
-                      </span>
-                    </>
-                  )}
+                <strong>{money(displayPrice)}</strong>
+                {showVariantDiscount && (
+                  <>
+                    <del style={{ marginLeft: '10px' }}>MRP {money(displayMrp)}</del>
+                    <span className="detail-discount-badge" style={{ marginLeft: '10px' }}>
+                      {Math.round(((displayMrp - displayPrice) / displayMrp) * 100)}% off
+                    </span>
+                  </>
+                )}
               </div>
+
+              {hasVariants && (
+                <section className="wood-product-variant-picker" aria-label="Choose product size">
+                  <div className="wood-product-variant-heading">
+                    <span>SIZE</span>
+                    <strong>{selectedVariant?.sizeName || 'Select a size'}</strong>
+                  </div>
+                  <div className="wood-product-variant-options">
+                    {availableVariants.map((variant, index) => {
+                      const variantId = String(variant._id || variant.id || variant.sku || `variant-${index}`)
+                      const active = variantId === String(selectedVariant?._id || selectedVariant?.id || selectedVariant?.sku || `variant-${availableVariants.indexOf(selectedVariant)}`)
+                      const inStock = Number(variant.stock || 0) > 0
+                      return (
+                        <button
+                          type="button"
+                          key={variantId}
+                          className={`wood-product-variant-option${active ? ' is-selected' : ''}`}
+                          onClick={() => {
+                            setSelectedVariantId(variantId)
+                            setQty(1)
+                          }}
+                          disabled={!inStock}
+                          aria-pressed={active}
+                        >
+                          <span>{variant.sizeName || `Option ${index + 1}`}</span>
+                          <small>{money(variant.price)}</small>
+                          {!inStock && <em>Sold out</em>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {selectedVariant && (
+                    <div className="wood-product-variant-meta">
+                      {displaySku && <span>SKU: {displaySku}</span>}
+                      {selectedVariant.dimensions && (
+                        <span>
+                          Dimensions: {[
+                            selectedVariant.dimensions.width,
+                            selectedVariant.dimensions.length,
+                            selectedVariant.dimensions.height
+                          ].filter(value => value !== undefined && value !== null && value !== '').join(' × ')}
+                          {selectedVariant.dimensions.unit ? ` ${selectedVariant.dimensions.unit}` : ''}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* Main Product Description */}
               <p>
@@ -3262,6 +3344,7 @@ function Product() {
                   onClick={() =>
                     setQty(Math.max(1, qty - 1))
                   }
+                  disabled={qty <= 1}
                 >
                   <Minus size={15} />
                 </button>
@@ -3272,18 +3355,29 @@ function Product() {
 
                 <button
                   type="button"
-                  onClick={() => setQty(qty + 1)}
+                  onClick={() => setQty(Math.min(displayStock, qty + 1))}
+                  disabled={qty >= displayStock}
                 >
                   <Plus size={15} />
                 </button>
               </div>
 
+              {hasVariants && (
+                <p className="wood-product-stock-note" aria-live="polite">
+                  {displayStock > 0
+                    ? displayStock <= 5 ? `Only ${displayStock} left in this size` : 'In stock'
+                    : 'This size is currently sold out'}
+                </p>
+              )}
+
               {/* Add To Cart — reference-style button with premium animation */}
+
               <button
                 type="button"
                 className={`detail-add-button ${
                   detailCartPulse ? 'detail-add-success' : ''
                 }`}
+                disabled={displayStock <= 0 || (hasVariants && !selectedVariant)}
                 onClick={event => {
                   event.preventDefault()
 
@@ -3294,8 +3388,30 @@ function Product() {
                     return
                   }
 
+                  if (displayStock <= 0) return
+
+                  const cartProduct = selectedVariant
+                    ? {
+                        ...product,
+                        ...selectedVariant,
+                        id: product.id || product._id,
+                        _id: product._id || product.id,
+                        productId: product.id || product._id,
+                        variantId: selectedVariant._id || selectedVariant.id || selectedVariant.sku,
+                        variant: selectedVariant,
+                        sizeName: selectedVariant.sizeName,
+                        sku: selectedVariant.sku,
+                        price: displayPrice,
+                        mrp: displayMrp,
+                        compareAtPrice: displayMrp,
+                        stock: displayStock,
+                        image: product.image,
+                        images: product.images
+                      }
+                    : product
+
                   for (let i = 0; i < qty; i++) {
-                    add(product)
+                    add(cartProduct)
                   }
 
                   // Premium image-to-cart animation.
@@ -3333,7 +3449,7 @@ function Product() {
                 }}
               >
                 <span className="detail-add-label">
-                  ADD TO CART
+                  {displayStock <= 0 ? 'OUT OF STOCK' : detailCartPulse ? 'ADDED TO CART' : 'ADD TO CART'}
                 </span>
                 <span className="detail-add-shine" aria-hidden="true" />
               </button>
@@ -3356,7 +3472,7 @@ function Product() {
 
                 <details>
                   <summary>
-                    Product Details &amp; Care
+                    Product Details and Care
                   </summary>
                   <p style={{ whiteSpace: 'pre-line' }}>
                     {product.productDetails ||
@@ -3366,7 +3482,7 @@ function Product() {
 
                 <details>
                   <summary>
-                    Shipping &amp; Payment
+                    Shipping and Payment
                   </summary>
                   <p style={{ whiteSpace: 'pre-line' }}>
                     {product.shippingPayment ||
@@ -3376,7 +3492,7 @@ function Product() {
 
                 <details>
                   <summary>
-                    Return &amp; Exchange
+                    Returns and Exchanges
                   </summary>
                   <p style={{ whiteSpace: 'pre-line' }}>
                     {product.returnExchange ||
@@ -3397,7 +3513,7 @@ function Product() {
 
           {relatedProducts.length > 0 && (
             <section
-              className="wrap"
+              className="wrap wood-shop-page"
               style={{
                 marginTop: '90px',
                 marginBottom: '30px'
@@ -3408,9 +3524,9 @@ function Product() {
                 title="Related products"
               />
 
-              <div className="product-grid">
+              <div className="wood-shop-grid">
                 {relatedProducts.map(relatedProduct => (
-                  <ProductCard
+                  <ShopProductCard
                     key={relatedProduct.id || relatedProduct._id}
                     product={relatedProduct}
                   />
@@ -4774,6 +4890,33 @@ function App() {
   const path = location.pathname
   const navigate = useNavigate()
 
+  // Start normal page navigation at the top, but preserve hash-link navigation.
+  // For links such as /about#materials-quality, wait one frame for the page
+  // content to render, then scroll directly to the requested section.
+  useEffect(() => {
+    if (location.hash) {
+      const frameId = window.requestAnimationFrame(() => {
+        let targetId = location.hash.slice(1)
+        try {
+          targetId = decodeURIComponent(targetId)
+        } catch {
+          // Keep the original hash if it is not valid encoded text.
+        }
+
+        const target = document.getElementById(targetId)
+        if (target) {
+          target.scrollIntoView({ behavior: 'auto', block: 'start' })
+        } else {
+          window.scrollTo(0, 0)
+        }
+      })
+
+      return () => window.cancelAnimationFrame(frameId)
+    }
+
+    window.scrollTo(0, 0)
+  }, [location.key, location.hash])
+
   const previewQueryActive =
     new URLSearchParams(location.search).get('xaajPreview') === '1'
 
@@ -4990,7 +5133,7 @@ function App() {
 
     if (order.status !== 'pending') {
       window.alert(
-        'This order can no longer be cancelled online.\n\nPlease contact Customer Care at customercare@xaaj.in or +91 9899446117.'
+        'This order can no longer be cancelled online.\n\nPlease contact Customer Care at Woodistry2114@gmail.com or +1 (646) 575-2652.'
       )
       return
     }
@@ -5025,7 +5168,7 @@ function App() {
 
       window.alert(
         error?.message ||
-        'Unable to cancel this order. Please contact Customer Care at customercare@xaaj.in or +91 9899446117.'
+        'Unable to cancel this order. Please contact Customer Care at Woodistry2114@gmail.com or +1 (646) 575-2652.'
       )
     } finally {
       setCancellingOrderId('')
@@ -5090,7 +5233,7 @@ function App() {
         setCheckoutName(savedAddress.name)
       }
       if (savedAddress.phone && !checkoutPhone) {
-        setCheckoutPhone(savedAddress.phone)
+        setCheckoutPhone(normalizeCheckoutPhone(savedAddress.phone))
       }
       if (savedAddress.line1 && !checkoutAddress) {
         setCheckoutAddress(savedAddress.line1)
@@ -6022,29 +6165,101 @@ function App() {
 
   if (path === '/about') {
     return (
-      <main
-        aria-label="Access denied"
-        style={{
-          minHeight: '100vh',
-          display: 'grid',
-          placeItems: 'center',
-          padding: '24px',
-          background: '#f7f4ee',
-          color: '#29251f',
-          fontFamily: 'Georgia, "Times New Roman", serif'
-        }}
-      >
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'clamp(28px, 4vw, 42px)',
-            fontWeight: 400,
-            letterSpacing: '.02em'
-          }}
-        >
-          Admin Denied
-        </h1>
-      </main>
+      <>
+        <Header />
+        <style>{`
+          .wood-materials-page{min-height:75vh;padding:clamp(48px,7vw,94px) 24px 100px;background:#f6f3ed;color:#29251f}
+          .wood-materials-shell{width:min(1080px,100%);margin:0 auto}
+          .wood-materials-eyebrow{display:inline-flex;align-items:center;gap:12px;margin:0 0 18px;color:#987653;font:600 10px/1.5 var(--wood-sans,'DM Sans',Arial,sans-serif);letter-spacing:.2em;text-transform:uppercase}
+          .wood-materials-eyebrow:after{content:'';width:42px;height:1px;background:#b9a58b}
+          .wood-materials-title{max-width:780px;margin:0 0 20px;font:400 clamp(43px,6vw,76px)/1.02 var(--wood-serif,'Playfair Display',Georgia,serif);letter-spacing:-.05em;color:#29251f}
+          .wood-materials-title em{color:#967653;font-style:normal}
+          .wood-materials-intro{max-width:720px;margin:0 0 52px;color:#746b60;font:400 14px/1.9 var(--wood-sans,'DM Sans',Arial,sans-serif)}
+          .wood-materials-list{border-top:1px solid #ded6ca}
+          .wood-materials-item{display:grid;grid-template-columns:86px minmax(0,1fr);gap:22px;padding:31px 0 34px;border-bottom:1px solid #ded6ca}
+          .wood-materials-number{padding-top:5px;color:#987653;font:600 11px/1.5 var(--wood-sans,'DM Sans',Arial,sans-serif);letter-spacing:.14em}
+          .wood-materials-item h2{margin:0 0 12px;color:#302820;font:400 clamp(25px,3vw,34px)/1.2 var(--wood-serif,'Playfair Display',Georgia,serif);letter-spacing:-.03em}
+          .wood-materials-item p{max-width:790px;margin:0 0 10px;color:#746b60;font:400 13px/1.85 var(--wood-sans,'DM Sans',Arial,sans-serif)}
+          .wood-materials-item p:last-child{margin-bottom:0}
+          .wood-materials-note{margin:28px 0 0;padding:18px 20px;border-left:2px solid #aa8965;background:#eee9e0;color:#6e655a;font:400 12px/1.8 var(--wood-sans,'DM Sans',Arial,sans-serif)}
+          .wood-materials-back{display:inline-flex;align-items:center;gap:12px;margin-top:34px;padding:14px 18px;border:1px solid #b5a48e;color:#302820;text-decoration:none;font:600 10px/1.4 var(--wood-sans,'DM Sans',Arial,sans-serif);letter-spacing:.1em;text-transform:uppercase;transition:background .2s ease,color .2s ease}
+          .wood-materials-back:hover{background:#30251b;color:#fffaf3}
+          @media(max-width:600px){.wood-materials-page{padding:45px 20px 68px}.wood-materials-intro{margin-bottom:34px;font-size:13px}.wood-materials-item{grid-template-columns:42px minmax(0,1fr);gap:12px;padding:25px 0 27px}.wood-materials-item h2{font-size:25px}.wood-materials-item p{font-size:12px}}
+          @media(prefers-reduced-motion:reduce){.wood-materials-back{transition:none}}
+        `}</style>
+        <main className="wood-materials-page" id="materials-quality">
+          <div className="wood-materials-shell">
+            <p className="wood-materials-eyebrow">WOODISTRY / MATERIALS & QUALITY</p>
+            <h1 className="wood-materials-title">The details behind<br /><em>lasting pieces.</em></h1>
+            <p className="wood-materials-intro">
+              Good furniture starts with thoughtful choices. We pay attention to the materials,
+              the way each piece is put together and the finish on its surface. These three
+              principles guide the way we present and care for our collection.
+            </p>
+
+            <div className="wood-materials-list">
+              <article className="wood-materials-item">
+                <span className="wood-materials-number">01</span>
+                <div>
+                  <h2>Premium Materials</h2>
+                  <p>
+                    The material gives every piece its character. Natural wood can show individual
+                    grain patterns, tone variations and small marks that make each item distinct.
+                    Material selection should suit the product's purpose, appearance and everyday use.
+                  </p>
+                  <p>
+                    Materials can differ across the collection. Check the individual product
+                    description for the specific wood, components and material details used in that item.
+                  </p>
+                </div>
+              </article>
+
+              <article className="wood-materials-item">
+                <span className="wood-materials-number">02</span>
+                <div>
+                  <h2>Thoughtful Construction</h2>
+                  <p>
+                    A well-made piece depends on more than its appearance. Accurate measurements,
+                    carefully aligned components, secure joints and considered finishing all
+                    contribute to how furniture feels and performs in daily use.
+                  </p>
+                  <p>
+                    Construction methods vary by product design. Refer to the product details
+                    for the construction information that applies to the piece you are choosing.
+                  </p>
+                </div>
+              </article>
+
+              <article className="wood-materials-item">
+                <span className="wood-materials-number">03</span>
+                <div>
+                  <h2>Protective Finishes</h2>
+                  <p>
+                    A suitable surface finish can help protect wood from everyday handling,
+                    marks and routine wear while bringing out its natural appearance. For regular
+                    cleaning, use a soft cloth and avoid harsh chemicals or abrasive pads unless
+                    the product care instructions say otherwise.
+                  </p>
+                  <p>
+                    Protective or anti-termite treatments are product-specific and should not
+                    be assumed for every item. Where a treatment is specified, check that
+                    product's description or care instructions for the exact details.
+                  </p>
+                </div>
+              </article>
+            </div>
+
+            <p className="wood-materials-note">
+              Wood grain, colour and natural texture can vary from piece to piece.
+              Always follow the care guidance provided with the individual product.
+            </p>
+            <Link className="wood-materials-back" to="/shop">
+              Explore the collection <ArrowRight size={15} />
+            </Link>
+          </div>
+        </main>
+        <Footer />
+      </>
     )
   }
 
@@ -6182,7 +6397,7 @@ function App() {
                   </div>
                   <div className="wood-checkout-field full">
                     <label htmlFor="checkout-phone">Phone number</label>
-                    <input id="checkout-phone" value={checkoutPhone} onChange={e => setCheckoutPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit phone number" type="tel" inputMode="numeric" autoComplete="tel" maxLength={10} required />
+                    <input id="checkout-phone" value={checkoutPhone} onChange={e => setCheckoutPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit phone number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required />
                   </div>
                   <div className="wood-checkout-field full">
                     <label htmlFor="checkout-address">Street address</label>
@@ -7876,9 +8091,9 @@ if (path === '/account') {
                               <p className="xaaj-cancel-help">
                                 <strong>Cancellation unavailable online</strong>
                                 This order has moved beyond the pending stage. Please contact Customer Care for assistance.<br />
-                                <a href="mailto:customercare@xaaj.in">customercare@xaaj.in</a>
+                                <a href="mailto:woodistry2114@gmail.com">Woodistry2114@gmail.com</a>
                                 {' · '}
-                                <a href="tel:+919899446117">+91 9899446117</a>
+                                <a href="tel:+16465752652">+1 (646) 575-2652</a>
                               </p>
                             )}
 
@@ -8235,7 +8450,7 @@ if (path === '/account') {
       {
         title: 'What if my order arrives damaged, broken or incomplete?',
         content: (
-          <p>Please report transit damage, breakage or missing items within <strong>48 hours of delivery</strong> by writing to <strong>customercare@xaaj.in</strong> with your order number and photographs/video of the damaged item and outer packaging. Full resolution details are set out in our Return & Refund Policy.</p>
+          <p>Please report transit damage, breakage or missing items within <strong>48 hours of delivery</strong> by writing to <strong>Woodistry2114@gmail.com</strong> with your order number and photographs/video of the damaged item and outer packaging. Full resolution details are set out in our Return & Refund Policy.</p>
         )
       },
       {
@@ -8247,7 +8462,7 @@ if (path === '/account') {
       {
         title: 'How do I contact the Grievance Officer?',
         content: (
-          <p><strong>Mr Ashish Chaudhary</strong><br />Email: grievance@xaaj.in<br />Phone: 989946117, Mon–Sat, 10:00 AM – 6:00 PM IST</p>
+          <p><strong>Mr Ashish Chaudhary</strong><br />Email: Woodistry2114@gmail.com<br />Phone: +1 (646) 575-2652, Mon–Sat, 10:00 AM – 6:00 PM IST</p>
         )
       }
     ]
@@ -8289,7 +8504,7 @@ if (path === '/account') {
         content: (
           <>
             <p>Damage, wrong-item and missing-item claims must be reported <strong>within 48 hours of delivery</strong>.</p>
-            <p>Email <strong>customercare@xaaj.in</strong> or WhatsApp <strong>+91-9899446117</strong> with your order number.</p>
+            <p>Email <strong>Woodistry2114@gmail.com</strong> or WhatsApp <strong>+1 (646) 575-2652</strong> with your order number.</p>
             <p>Please provide clear photos of the damaged/defective item, shipping label and outer packaging. An unboxing video is preferred. Resolution is communicated within 5–7 business days of receiving complete evidence.</p>
             <p>Claims after 48 hours, or without adequate photographic/video evidence, may not be eligible except where the issue is a latent manufacturing defect covered by the policy.</p>
           </>
@@ -8353,7 +8568,7 @@ if (path === '/account') {
         title: 'How do I request a return?',
         content: (
           <>
-            <p>Email <strong>customercare@xaaj.in</strong> or use the 'Returns' section of your account with your order number, reason for return and supporting photos/video.</p>
+            <p>Email <strong>Woodistry2114@gmail.com</strong> or use the 'Returns' section of your account with your order number, reason for return and supporting photos/video.</p>
             <p>Our team will review and respond with a resolution or request for further information within 2 business days. Once approved, we will share pickup/drop-off instructions.</p>
           </>
         )
@@ -8361,7 +8576,7 @@ if (path === '/account') {
       {
         title: 'How do I contact the Grievance Officer?',
         content: (
-          <p><strong>Ashish Chaudhary</strong><br />Email: grievance@xaaj.in<br />Phone: +91-9899446117, Mon–Fri, 10:00 AM – 5:00 PM IST</p>
+          <p><strong>Ashish Chaudhary</strong><br />Email: Woodistry2114@gmail.com<br />Phone: +1 (646) 575-2652, Mon–Fri, 10:00 AM – 5:00 PM IST</p>
         )
       }
     ]
@@ -8390,7 +8605,7 @@ if (path === '/account') {
         content: (
           <>
             <p>Ready-to-ship items may be cancelled free of charge any time before the order status changes to <strong>"Dispatched"</strong>.</p>
-            <p>Write to <strong>customercare@xaaj.in</strong> or use the "Cancel Order" option in your account where available.</p>
+            <p>Write to <strong>Woodistry2114@gmail.com</strong> or use the "Cancel Order" option in your account where available.</p>
             <p>100% of the amount paid, including shipping charges if any, will be refunded to the original payment method within 10–15 business days.</p>
           </>
         )
@@ -8426,15 +8641,15 @@ if (path === '/account') {
       {
         title: 'Can I modify my order before dispatch?',
         content: (
-          <p>Requests to modify an order, including address, item or quantity, can only be accommodated before dispatch, subject to feasibility. Contact <strong>customercare@xaaj.in</strong> with your order number as soon as possible.</p>
+          <p>Requests to modify an order, including address, item or quantity, can only be accommodated before dispatch, subject to feasibility. Contact <strong>Woodistry2114@gmail.com</strong> with your order number as soon as possible.</p>
         )
       },
       {
         title: 'How do I request a cancellation?',
         content: (
           <ul>
-            <li><strong>Email:</strong> customercare@xaaj.in with subject line "Cancel Order – [Order Number]".</li>
-            <li><strong>Phone/WhatsApp:</strong> 9899446117, Mon–Fri, 10:00 AM – 5:00 PM IST.</li>
+            <li><strong>Email:</strong> Woodistry2114@gmail.com with subject line "Cancel Order – [Order Number]".</li>
+            <li><strong>Phone/WhatsApp:</strong> +1 (646) 575-2652, Mon–Fri, 10:00 AM – 5:00 PM IST.</li>
             <li><strong>My Orders:</strong> Use your WOODISTRY account where the self-service option is available.</li>
           </ul>
         )
@@ -8442,7 +8657,7 @@ if (path === '/account') {
       {
         title: 'How do I contact the Grievance Officer?',
         content: (
-          <p><strong>Mr Ashish Chuadhary</strong><br />Email: grievance@xaaj.in<br />Complaints regarding cancellations are acknowledged within 48 hours and resolved within one month, in accordance with the Consumer Protection (E-Commerce) Rules, 2020.</p>
+          <p><strong>Mr Ashish Chuadhary</strong><br />Email: Woodistry2114@gmail.com<br />Complaints regarding cancellations are acknowledged within 48 hours and resolved within one month, in accordance with the Consumer Protection (E-Commerce) Rules, 2020.</p>
         )
       }
     ]
@@ -8482,7 +8697,7 @@ if (path === '/account') {
         </p>
 
         <p>
-          For privacy questions, contact us at customercare@xaaj.in.
+          For privacy questions, contact us at Woodistry2114@gmail.com.
         </p>
       </SimplePage>
     )
@@ -8499,7 +8714,7 @@ if (path === '/account') {
         title="Terms & conditions."
       >
         <p className="lead">
-          Please read carefully before using xaaj.in.
+          Please read carefully before using the WOODISTRY website.
         </p>
 
         <p>
@@ -8508,10 +8723,8 @@ if (path === '/account') {
 
         <p>
           These Terms and Conditions ("Terms") govern your access to and use
-          of www.xaaj.in and any related mobile application (together, the
-          "Platform"), owned and operated by APNP Ventures Pvt Ltd, having its
-          registered office at G6/4C DLF GARDEN CITY SECTOR 92 GURGAON 122505
-          Haryana and GSTIN 06ABGCA0842A1ZC ("WOODISTRY", "we", "us", "our").
+          of the WOODISTRY website and any related mobile application (together, the
+          "Platform"), owned and operated by USA ("WOODISTRY", "we", "us", "our").
         </p>
 
         <p>
@@ -8633,8 +8846,8 @@ if (path === '/account') {
         <ul>
           <li><strong>Name:</strong> Ashish Chaudhary</li>
           <li><strong>Designation:</strong> Director</li>
-          <li><strong>Email:</strong> grievance@xaaj.in</li>
-          <li><strong>Address:</strong> G6/4C DLF GARDEN CITY SECTOR 92 GURGAON 122505 HARYANA</li>
+          <li><strong>Email:</strong> Woodistry2114@gmail.com</li>
+          <li><strong>Address:</strong> USA</li>
           <li><strong>Working hours:</strong> Mon–Fri, 10:00 AM – 5:00 PM IST</li>
         </ul>
         <p>
@@ -8646,7 +8859,7 @@ if (path === '/account') {
         <p>
           These Terms are governed by the laws of India. Subject to the
           dispute-resolution mechanisms available under the Consumer
-          Protection Act, 2019, the courts at Gurugram, Haryana shall have
+          Protection Act, 2019, the courts at USA shall have
           exclusive jurisdiction over disputes not resolved through such
           consumer fora.
         </p>
@@ -8661,9 +8874,9 @@ if (path === '/account') {
 
         <h2>16. Contact Us</h2>
         <ul>
-          <li><strong>Email:</strong> customercare@xaaj.in</li>
-          <li><strong>Phone:</strong> 9899446117</li>
-          <li><strong>Registered Address:</strong> G6/4C DLF GARDEN CITY SECTOR 92 GURGAON 122505 HARYANA</li>
+          <li><strong>Email:</strong> Woodistry2114@gmail.com</li>
+          <li><strong>Phone:</strong> +1 (646) 575-2652</li>
+          <li><strong>Registered Address:</strong> USA</li>
         </ul>
       </SimplePage>
     )

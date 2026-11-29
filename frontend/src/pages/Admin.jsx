@@ -190,15 +190,19 @@ export default function Admin() {
     price: '',
     showDiscountPercent: false,
     stock: '',
+    hasVariants: false,
+    variants: [],
     shipping: { weight: '', length: '', breadth: '', height: '' },
     images: [''],
-    productDetails: '',
-    shippingPayment: '',
-    returnExchange: ''
+    // Editable starter copy for new Woodistry products.
+    productDetails: 'Crafted with care using quality materials and thoughtful detailing.\n\nCare: Wipe gently with a soft, dry cloth. Avoid prolonged exposure to moisture, direct heat and harsh chemicals.\n\nWhat is included: Please refer to the product description and images.',
+    shippingPayment: 'Shipping charges and estimated delivery timelines are shown at checkout based on your delivery address.\n\nOrders are processed after order confirmation. Available payment methods are displayed at checkout.',
+    returnExchange: 'Please inspect your order upon delivery. If an item arrives damaged, defective, or incorrect, contact customer support with your order number and clear photos of the issue.\n\nReturns and exchanges are subject to the store’s published return policy.'
   }
 
   const [form, setForm] = useState(emptyProduct)
   const [editingId, setEditingId] = useState(null)
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -890,13 +894,26 @@ export default function Admin() {
   // =========================
   // Form Input Handler
   // =========================
+  const makeProductSlug = value => String(value || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
   const handleChange = e => {
     const { name, value, type, checked } = e.target
+
+    if (name === 'slug') setSlugManuallyEdited(true)
 
     setForm(prev => {
       const next = {
         ...prev,
         [name]: type === 'checkbox' ? checked : value
+      }
+
+      // Generate the URL slug from the product title until the admin edits it manually.
+      if (name === 'name' && !editingId && !slugManuallyEdited) {
+        next.slug = makeProductSlug(value)
       }
 
       // A changed category clears a subcategory from the previous category.
@@ -911,6 +928,53 @@ export default function Admin() {
 
       return next
     })
+  }
+
+  // =========================
+  // Product size variants
+  // =========================
+  const createEmptyVariant = () => ({
+    sizeName: '',
+    sku: '',
+    width: '',
+    length: '',
+    height: '',
+    unit: 'inch',
+    mrp: '',
+    discountPercent: '0',
+    price: '',
+    stock: ''
+  })
+
+  const handleVariantChange = (index, field, value) => {
+    setForm(prev => ({
+      ...prev,
+      variants: prev.variants.map((variant, variantIndex) => {
+        if (variantIndex !== index) return variant
+        const next = { ...variant, [field]: value }
+        if (field === 'mrp' || field === 'discountPercent') {
+          const mrp = field === 'mrp' ? value : next.mrp
+          const discount = field === 'discountPercent' ? value : next.discountPercent
+          next.price = calculateSellingPrice(mrp, discount)
+        }
+        return next
+      })
+    }))
+  }
+
+  const addVariant = () => {
+    setForm(prev => ({
+      ...prev,
+      hasVariants: true,
+      variants: [...prev.variants, createEmptyVariant()]
+    }))
+  }
+
+  const removeVariant = index => {
+    setForm(prev => ({
+      ...prev,
+      variants: prev.variants.filter((_, variantIndex) => variantIndex !== index)
+    }))
   }
 
   const handleShippingChange = e => {
@@ -959,7 +1023,8 @@ export default function Admin() {
   // =========================
   const handleAddProduct = () => {
     setEditingId(null)
-    setForm(emptyProduct)
+    setSlugManuallyEdited(false)
+    setForm({ ...emptyProduct })
     setError('')
     setMessage('')
     setShowForm(true)
@@ -970,6 +1035,7 @@ export default function Admin() {
   // =========================
   const handleEditProduct = product => {
     setEditingId(product._id)
+    setSlugManuallyEdited(true)
 
     const originalPrice = product.mrp ?? product.compareAtPrice ?? product.price ?? ''
     const currentSellingPrice = product.price ?? ''
@@ -989,6 +1055,19 @@ export default function Admin() {
         : currentSellingPrice,
       showDiscountPercent: Boolean(product.showDiscountPercent),
       stock: product.stock ?? '',
+      hasVariants: Array.isArray(product.variants) && product.variants.length > 0,
+      variants: Array.isArray(product.variants) ? product.variants.map(variant => ({
+        sizeName: variant.sizeName || '',
+        sku: variant.sku || '',
+        width: variant.dimensions?.width ?? variant.width ?? '',
+        length: variant.dimensions?.length ?? variant.length ?? '',
+        height: variant.dimensions?.height ?? variant.height ?? '',
+        unit: variant.dimensions?.unit || variant.unit || 'inch',
+        mrp: variant.mrp ?? variant.compareAtPrice ?? variant.price ?? '',
+        discountPercent: String(variant.discountPercent ?? getDiscountFromPrices(variant.mrp ?? variant.compareAtPrice ?? variant.price, variant.price)),
+        price: variant.price ?? '',
+        stock: variant.stock ?? ''
+      })) : [],
       shipping: {
         weight: product.shipping?.weight ?? '',
         length: product.shipping?.length ?? '',
@@ -1019,6 +1098,7 @@ export default function Admin() {
   const handleCancel = () => {
     setShowForm(false)
     setEditingId(null)
+    setSlugManuallyEdited(false)
     setForm(emptyProduct)
     setError('')
   }
@@ -1099,6 +1179,48 @@ export default function Admin() {
       return
     }
 
+    const cleanedVariants = form.hasVariants
+      ? form.variants.map((variant, index) => ({
+          sizeName: String(variant.sizeName || '').trim(),
+          sku: String(variant.sku || '').trim(),
+          dimensions: {
+            width: Number(variant.width),
+            length: Number(variant.length),
+            height: Number(variant.height),
+            unit: variant.unit || 'inch'
+          },
+          mrp: Number(variant.mrp),
+          discountPercent: Number(variant.discountPercent || 0),
+          price: calculateSellingPrice(variant.mrp, variant.discountPercent || 0),
+          stock: Number(variant.stock)
+        }))
+      : []
+
+    if (form.hasVariants) {
+      if (!cleanedVariants.length) {
+        setError('Add at least one size variant or turn off size variants.')
+        return
+      }
+      const invalidVariant = cleanedVariants.find(variant =>
+        !variant.sizeName || !variant.sku ||
+        !Number.isFinite(variant.dimensions.width) || variant.dimensions.width <= 0 ||
+        !Number.isFinite(variant.dimensions.length) || variant.dimensions.length <= 0 ||
+        !Number.isFinite(variant.dimensions.height) || variant.dimensions.height <= 0 ||
+        !Number.isFinite(variant.mrp) || variant.mrp < 0 ||
+        !Number.isFinite(variant.discountPercent) || variant.discountPercent < 0 || variant.discountPercent > 100 ||
+        variant.price === '' || !Number.isFinite(variant.stock) || variant.stock < 0
+      )
+      if (invalidVariant) {
+        setError('Complete every size variant with a valid name, SKU, dimensions, price, discount and stock.')
+        return
+      }
+      const variantSkus = cleanedVariants.map(variant => variant.sku.toLowerCase())
+      if (new Set(variantSkus).size !== variantSkus.length) {
+        setError('Each size variant must have a unique SKU.')
+        return
+      }
+    }
+
     const productImages = form.images
       .map(url => url.trim())
       .filter(Boolean)
@@ -1125,6 +1247,8 @@ export default function Admin() {
         form.stock === ''
           ? 0
           : Number(form.stock),
+      hasVariants: Boolean(form.hasVariants),
+      variants: cleanedVariants,
       shipping: {
         weight: Number(form.shipping.weight),
         length: Number(form.shipping.length),
@@ -1159,6 +1283,7 @@ export default function Admin() {
 
       setForm(emptyProduct)
       setEditingId(null)
+      setSlugManuallyEdited(false)
       setShowForm(false)
 
       await loadProducts()
@@ -2556,9 +2681,12 @@ export default function Admin() {
               .woodistry-subcategory-note{grid-column:1/-1;margin:0;color:#8c7d6d;font:400 11px/1.6 'DM Sans',sans-serif}
               .woodistry-pricing-card{background:linear-gradient(145deg,#f8f3eb,#f3ece1);border-color:#e5d8c7}
               .woodistry-pricing-card .woodistry-form-card-heading{border-bottom-color:#e3d5c3}
-              .woodistry-price-field{position:relative}
-              .woodistry-price-field .woodistry-price-symbol{position:absolute;left:13px;top:14px;color:#9c876f;font:600 13px 'DM Sans',sans-serif;pointer-events:none}
-              .woodistry-price-field input{padding-left:29px!important}
+              /* USD price control: keep the currency symbol in its own layout column. */
+              .xaaj-admin-v2 .woodistry-product-form .woodistry-price-field{display:flex!important;align-items:center!important;width:100%;min-width:0;min-height:46px;overflow:hidden;border:1px solid #e1d7ca;border-radius:9px;background:#fffdfa;box-shadow:0 1px 2px rgba(45,31,19,.025);transition:border-color .2s ease,box-shadow .2s ease,background .2s ease}
+              .xaaj-admin-v2 .woodistry-product-form .woodistry-price-field:focus-within{border-color:#a98965;box-shadow:0 0 0 3px rgba(158,121,79,.12);background:#fff}
+              .xaaj-admin-v2 .woodistry-product-form .woodistry-price-field .woodistry-price-symbol{position:static!important;display:flex;align-items:center;justify-content:center;flex:0 0 38px;width:38px;padding:0 0 0 9px;transform:none!important;color:#8f795f;font:600 13px 'DM Sans',sans-serif;line-height:1;pointer-events:none}
+              .xaaj-admin-v2 .woodistry-product-form .woodistry-price-field input{display:block!important;flex:1 1 auto!important;width:0!important;min-width:0!important;min-height:44px!important;margin:0!important;padding:12px 13px 12px 3px!important;border:0!important;border-radius:0!important;outline:none!important;background:transparent!important;box-shadow:none!important;text-indent:0!important;font-variant-numeric:tabular-nums}
+              .xaaj-admin-v2 .woodistry-product-form .woodistry-price-field input:focus{border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important}
               .woodistry-selling-price input{background:#eee5d8!important;border-color:#ddcbb5!important;color:#4a3420!important;font-weight:700!important}
               .woodistry-discount-toggle{display:flex;align-items:center;gap:10px;padding:13px 14px;border:1px solid #e2d6c6;border-radius:10px;background:rgba(255,253,249,.8);min-height:46px}
               .woodistry-discount-toggle input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#62452b;flex-shrink:0}
@@ -2745,9 +2873,97 @@ export default function Admin() {
                 </div>
               </section>
 
-              <section className="woodistry-form-card">
+              <section className="woodistry-form-card woodistry-variants-card">
                 <div className="woodistry-form-card-heading">
                   <span className="woodistry-form-step">04</span>
+                  <div>
+                    <h3>Size & variants</h3>
+                    <p>Add multiple sizes with their own SKU, dimensions, pricing and stock.</p>
+                  </div>
+                </div>
+                <div className="woodistry-variants-toggle">
+                  <div>
+                    <strong>Does this product have multiple sizes?</strong>
+                    <small>Turn this on to manage each size separately.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    id="product-has-variants"
+                    checked={Boolean(form.hasVariants)}
+                    onChange={e => setForm(prev => ({
+                      ...prev,
+                      hasVariants: e.target.checked,
+                      variants: e.target.checked
+                        ? (prev.variants.length ? prev.variants : [createEmptyVariant()])
+                        : prev.variants
+                    }))}
+                  />
+                  <label htmlFor="product-has-variants">Enable size variants</label>
+                </div>
+                {form.hasVariants && (
+                  <div className="woodistry-variants-list">
+                    {form.variants.map((variant, index) => (
+                      <div className="woodistry-variant-item" key={`variant-${index}`}>
+                        <div className="woodistry-variant-heading">
+                          <div>
+                            <strong>Size {index + 1}</strong>
+                            <small>Variant details and inventory</small>
+                          </div>
+                          <button type="button" onClick={() => removeVariant(index)} disabled={form.variants.length === 1}>
+                            Remove size
+                          </button>
+                        </div>
+                        <div className="woodistry-form-grid">
+                          <div className="woodistry-field">
+                            <label>Size name *</label>
+                            <input value={variant.sizeName} onChange={e => handleVariantChange(index, 'sizeName', e.target.value)} placeholder="Small / Big Size" />
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Product code / SKU *</label>
+                            <input value={variant.sku} onChange={e => handleVariantChange(index, 'sku', e.target.value)} placeholder="WHSB007" />
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Width (inches) *</label>
+                            <input type="number" min="0.01" step="0.01" value={variant.width} onChange={e => handleVariantChange(index, 'width', e.target.value)} placeholder="8" />
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Length (inches) *</label>
+                            <input type="number" min="0.01" step="0.01" value={variant.length} onChange={e => handleVariantChange(index, 'length', e.target.value)} placeholder="8" />
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Height (inches) *</label>
+                            <input type="number" min="0.01" step="0.01" value={variant.height} onChange={e => handleVariantChange(index, 'height', e.target.value)} placeholder="2" />
+                          </div>
+                          <div className="woodistry-field">
+                            <label>MRP (USD) *</label>
+                            <div className="woodistry-price-field"><span className="woodistry-price-symbol">$</span><input type="number" min="0" step="0.01" value={variant.mrp} onChange={e => handleVariantChange(index, 'mrp', e.target.value)} placeholder="270.00" /></div>
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Discount (%)</label>
+                            <input type="number" min="0" max="100" step="0.01" value={variant.discountPercent} onChange={e => handleVariantChange(index, 'discountPercent', e.target.value)} />
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Selling price · Auto-calculated</label>
+                            <div className="woodistry-price-field"><span className="woodistry-price-symbol">$</span><input value={variant.price === '' ? '' : Number(variant.price).toFixed(2)} readOnly aria-readonly="true" placeholder="Calculated automatically" /></div>
+                          </div>
+                          <div className="woodistry-field">
+                            <label>Available stock *</label>
+                            <input type="number" min="0" step="1" value={variant.stock} onChange={e => handleVariantChange(index, 'stock', e.target.value)} placeholder="20" />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    <button type="button" className="woodistry-add-image" onClick={addVariant}><FiPlus size={14} /> Add another size</button>
+                  </div>
+                )}
+                {!form.hasVariants && (
+                  <p className="woodistry-variants-note">This product will use the standard pricing and stock fields above.</p>
+                )}
+              </section>
+
+              <section className="woodistry-form-card">
+                <div className="woodistry-form-card-heading">
+                  <span className="woodistry-form-step">05</span>
                   <div><h3>Inventory & shipping</h3><p>Keep stock and parcel measurements ready for fulfilment.</p></div>
                 </div>
                 <div className="woodistry-form-grid">
@@ -2770,9 +2986,9 @@ export default function Admin() {
                   <div><h3>Details, care & policies</h3><p>Add useful product information and after-sales details.</p></div>
                 </div>
                 <div className="woodistry-form-grid">
-                  <div className="woodistry-field woodistry-form-span-2"><label htmlFor="product-details">Product details & care</label><textarea id="product-details" name="productDetails" value={form.productDetails} onChange={handleChange} placeholder="Material, size, dimensions, care instructions, what's included..." rows={4} /></div>
-                  <div className="woodistry-field"><label htmlFor="product-shipping-payment">Shipping & payment</label><textarea id="product-shipping-payment" name="shippingPayment" value={form.shippingPayment} onChange={handleChange} placeholder="Delivery time, shipping charges, payment information..." rows={4} /></div>
-                  <div className="woodistry-field"><label htmlFor="product-return-exchange">Returns & exchanges</label><textarea id="product-return-exchange" name="returnExchange" value={form.returnExchange} onChange={handleChange} placeholder="Return window, exchange conditions and process..." rows={4} /></div>
+                  <div className="woodistry-field woodistry-form-span-2"><label htmlFor="product-details">Product details & care</label><textarea id="product-details" name="productDetails" value={form.productDetails} onChange={handleChange} placeholder="Material, size, dimensions, care instructions, what's included..." rows={4} /><small>Starter copy is pre-filled. Update material, dimensions and included items for each product.</small></div>
+                  <div className="woodistry-field"><label htmlFor="product-shipping-payment">Shipping & payment</label><textarea id="product-shipping-payment" name="shippingPayment" value={form.shippingPayment} onChange={handleChange} placeholder="Delivery time, shipping charges, payment information..." rows={4} /><small>Review this information against your current checkout settings.</small></div>
+                  <div className="woodistry-field"><label htmlFor="product-return-exchange">Returns & exchanges</label><textarea id="product-return-exchange" name="returnExchange" value={form.returnExchange} onChange={handleChange} placeholder="Return window, exchange conditions and process..." rows={4} /><small>Adjust this copy to match your published store policy.</small></div>
                 </div>
               </section>
 

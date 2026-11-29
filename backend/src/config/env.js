@@ -84,7 +84,7 @@ export const env = {
 
   adminEmail:
     process.env.ADMIN_EMAIL ||
-    'admin@xaaj.com',
+    'admin@woodistry.com',
 
   adminPassword:
     process.env.ADMIN_PASSWORD ||

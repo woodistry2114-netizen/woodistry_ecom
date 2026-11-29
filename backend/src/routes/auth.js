@@ -86,7 +86,7 @@ const sendVerificationEmail = async (user, otp) => {
   await sendEmail({
     to: user.email,
 
-    subject: 'XAAJ - Verify Your Email',
+    subject: 'Woodistry - Verify Your Email',
 
     html: `
       <div style="
@@ -99,7 +99,7 @@ const sendVerificationEmail = async (user, otp) => {
       ">
 
         <h2 style="margin-bottom: 10px;">
-          Welcome to XAAJ!
+          Welcome to Woodistry!
         </h2>
 
         <p>
@@ -107,7 +107,7 @@ const sendVerificationEmail = async (user, otp) => {
         </p>
 
         <p>
-          Thank you for creating your XAAJ account.
+          Thank you for creating your Woodistry account.
           Please verify your email address using the OTP below.
         </p>
 
@@ -148,7 +148,7 @@ const sendVerificationEmail = async (user, otp) => {
 
         <p style="margin-top: 30px;">
           Thank you,<br />
-          <strong>XAAJ Team</strong>
+          <strong>Woodistry Team</strong>
         </p>
 
       </div>
@@ -164,7 +164,7 @@ const sendPasswordResetEmail = async (user, otp) => {
   await sendEmail({
     to: user.email,
 
-    subject: 'XAAJ - Password Reset OTP',
+    subject: 'Woodistry - Password Reset OTP',
 
     html: `
       <div style="
@@ -177,7 +177,7 @@ const sendPasswordResetEmail = async (user, otp) => {
       ">
 
         <h2 style="margin-bottom: 10px;">
-          Reset Your XAAJ Password
+          Reset Your Woodistry Password
         </h2>
 
         <p>
@@ -185,7 +185,7 @@ const sendPasswordResetEmail = async (user, otp) => {
         </p>
 
         <p>
-          We received a request to reset your XAAJ account password.
+          We received a request to reset your Woodistry account password.
           Use the OTP below to continue.
         </p>
 
@@ -226,7 +226,7 @@ const sendPasswordResetEmail = async (user, otp) => {
 
         <p style="margin-top: 30px;">
           Thank you,<br />
-          <strong>XAAJ Team</strong>
+          <strong>Woodistry Team</strong>
         </p>
 
       </div>

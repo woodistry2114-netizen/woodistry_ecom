@@ -344,7 +344,7 @@ router.post(
           typeof author === 'string' &&
           author.trim()
             ? author.trim()
-            : 'XAAJ Editorial',
+            : 'Woodistry Editorial',
 
         publishDate:
           finalPublishDate,

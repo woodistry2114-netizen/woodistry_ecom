@@ -104,6 +104,82 @@ const PRODUCT_SUBCATEGORIES = {
   ]
 }
 
+// PRODUCT SIZE VARIANT SCHEMA
+// Each variant represents a selectable product size with its own SKU,
+// dimensions, pricing and inventory.
+const productVariantSchema = new mongoose.Schema(
+  {
+    sizeName: {
+      type: String,
+      required: true,
+      trim: true
+    },
+
+    sku: {
+      type: String,
+      required: true,
+      trim: true,
+      uppercase: true
+    },
+
+    dimensions: {
+      width: {
+        type: Number,
+        required: true,
+        min: 0
+      },
+      length: {
+        type: Number,
+        required: true,
+        min: 0
+      },
+      height: {
+        type: Number,
+        required: true,
+        min: 0
+      },
+      unit: {
+        type: String,
+        enum: ['inch', 'cm'],
+        default: 'inch'
+      }
+    },
+
+    mrp: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+
+    discountPercent: {
+      type: Number,
+      min: [0, 'Variant discount cannot be less than 0%.'],
+      max: [100, 'Variant discount cannot be greater than 100%.'],
+      default: 0
+    },
+
+    price: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+
+    stock: {
+      type: Number,
+      min: 0,
+      default: 0
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true
+    }
+  },
+  {
+    timestamps: true
+  }
+)
+
 const productSchema = new mongoose.Schema(
   {
     // PRODUCT NAME
@@ -196,14 +272,14 @@ const productSchema = new mongoose.Schema(
       }
     },
 
-    // MRP / ORIGINAL PRICE
+    // MRP / ORIGINAL PRICE (legacy and non-variant product pricing)
     mrp: {
       type: Number,
       required: true,
       min: 0
     },
 
-    // DISCOUNT PERCENTAGE
+    // DISCOUNT PERCENTAGE (legacy and non-variant product pricing)
     discountPercent: {
       type: Number,
       min: [0, 'Discount cannot be less than 0%.'],
@@ -211,7 +287,7 @@ const productSchema = new mongoose.Schema(
       default: 0
     },
 
-    // SELLING PRICE
+    // SELLING PRICE (legacy and non-variant product pricing)
     // Admin calculates this from MRP and discount before sending it to the API.
     price: {
       type: Number,
@@ -240,7 +316,14 @@ const productSchema = new mongoose.Schema(
       }
     ],
 
-    // AVAILABLE STOCK
+    // PRODUCT SIZE VARIANTS
+    // Empty by default so existing products continue to work unchanged.
+    variants: {
+      type: [productVariantSchema],
+      default: []
+    },
+
+    // AVAILABLE STOCK (legacy and non-variant product inventory)
     stock: {
       type: Number,
       min: 0,
@@ -249,6 +332,7 @@ const productSchema = new mongoose.Schema(
 
     // SHIPPING PACKAGE DETAILS
     // weight = KG; length, breadth, height = CM
+    // These are courier package dimensions, not product dimensions.
     shipping: {
       weight: {
         type: Number,
@@ -308,8 +392,9 @@ const productSchema = new mongoose.Schema(
   }
 )
 
-// VALIDATE PRICE: selling price must not exceed MRP.
+// VALIDATE PRODUCT AND VARIANT PRICES.
 productSchema.pre('validate', function validatePrices() {
+  // Existing product price validation.
   if (
     this.mrp !== undefined &&
     this.price !== undefined &&
@@ -326,6 +411,46 @@ productSchema.pre('validate', function validatePrices() {
   ) {
     this.invalidate('discountPercent', 'Discount must be between 0 and 100%.')
   }
+
+  // Variant SKU uniqueness within this product.
+  // SKU uniqueness across different products should also be enforced in the API/database.
+  const variantSkus = new Set()
+
+  this.variants.forEach((variant, index) => {
+    const sku = String(variant.sku || '').trim().toUpperCase()
+
+    if (sku && variantSkus.has(sku)) {
+      this.invalidate(
+        `variants.${index}.sku`,
+        'Each size variant must have a unique SKU within this product.'
+      )
+    }
+
+    if (sku) variantSkus.add(sku)
+
+    if (
+      variant.mrp !== undefined &&
+      variant.price !== undefined &&
+      Number(variant.price) > Number(variant.mrp)
+    ) {
+      this.invalidate(
+        `variants.${index}.price`,
+        'Variant selling price cannot be greater than variant MRP.'
+      )
+    }
+
+    if (
+      variant.discountPercent !== undefined &&
+      (!Number.isFinite(Number(variant.discountPercent)) ||
+        Number(variant.discountPercent) < 0 ||
+        Number(variant.discountPercent) > 100)
+    ) {
+      this.invalidate(
+        `variants.${index}.discountPercent`,
+        'Variant discount must be between 0 and 100%.'
+      )
+    }
+  })
 })
 
 // TEXT SEARCH INDEX

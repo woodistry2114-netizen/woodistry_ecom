@@ -234,44 +234,61 @@ export function StoreProvider({ children }) {
   // ===================================================
   // ADD TO CART
   // ===================================================
+  // Variant products are stored as separate cart lines.
+  // The same product with two different sizes must not merge.
+  // ===================================================
 
   const add = product => {
     setCart(items => {
-      const found = items.find(
-        item => item.id === product.id
+      const productId = String(
+        product.productId || product._id || product.id
       )
+
+      const variant = product.variant || null
+      const variantId = product.variantId || variant?._id || variant?.id || variant?.sku || ''
+      const hasVariant = Boolean(variant || variantId)
+
+      // A unique cart-line ID keeps different sizes of the same
+      // product separate while preserving legacy non-variant IDs.
+      const cartItemId = hasVariant
+        ? `${productId}::${String(variantId || product.sku || 'variant')}`
+        : String(product.id || product._id || productId)
 
       const stock = Number(
-        product.stock ?? 0
+        variant?.stock ?? product.stock ?? 0
       )
 
-      // Product out of stock
-      if (stock <= 0) {
-        return items
-      }
+      if (stock <= 0) return items
 
-      // Product already exists in cart
+      const found = items.find(item =>
+        String(item.cartItemId || item.id) === cartItemId
+      )
+
       if (found) {
-        // Already reached available stock
-        if (found.qty >= stock) {
-          return items
-        }
+        const currentQty = Number(found.qty || 1)
+        if (currentQty >= stock) return items
 
         return items.map(item =>
-          item.id === product.id
-            ? {
-                ...item,
-                qty: item.qty + 1
-              }
+          String(item.cartItemId || item.id) === cartItemId
+            ? { ...item, qty: Math.min(currentQty + 1, stock), stock }
             : item
         )
       }
 
-      // Add new product
       return [
         ...items,
         {
           ...product,
+          id: cartItemId,
+          cartItemId,
+          productId,
+          variantId: hasVariant ? String(variantId || product.sku || 'variant') : '',
+          variant,
+          sizeName: product.sizeName || variant?.sizeName || '',
+          sku: product.sku || variant?.sku || '',
+          price: Number(variant?.price ?? product.price ?? 0),
+          mrp: Number(variant?.mrp ?? product.mrp ?? product.compareAtPrice ?? 0),
+          stock,
           qty: 1
         }
       ]

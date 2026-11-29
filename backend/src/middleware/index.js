@@ -229,6 +229,89 @@ export const loginSchema = z.object({
 // PRODUCT VALIDATION
 // ============================================================
 
+// ============================================================
+// PRODUCT SIZE VARIANT VALIDATION
+// ============================================================
+
+const productVariantSchema = z.object({
+  sizeName: z
+    .string()
+    .trim()
+    .min(1, 'Variant size name is required')
+    .max(80, 'Variant size name cannot exceed 80 characters'),
+
+  sku: z
+    .string()
+    .trim()
+    .min(1, 'Variant SKU is required')
+    .max(80, 'Variant SKU cannot exceed 80 characters')
+    .transform(value => value.toUpperCase()),
+
+  dimensions: z.object({
+    width: z.coerce
+      .number()
+      .finite('Variant width must be a valid number')
+      .positive('Variant width must be greater than 0'),
+
+    length: z.coerce
+      .number()
+      .finite('Variant length must be a valid number')
+      .positive('Variant length must be greater than 0'),
+
+    height: z.coerce
+      .number()
+      .finite('Variant height must be a valid number')
+      .positive('Variant height must be greater than 0'),
+
+    unit: z.enum(['inch', 'cm']).default('inch')
+  }),
+
+  mrp: z.coerce
+    .number()
+    .finite('Variant MRP must be a valid number')
+    .nonnegative('Variant MRP cannot be negative'),
+
+  discountPercent: z.coerce
+    .number()
+    .finite('Variant discount must be a valid number')
+    .min(0, 'Variant discount cannot be negative')
+    .max(100, 'Variant discount cannot exceed 100%')
+    .default(0),
+
+  price: z.coerce
+    .number()
+    .finite('Variant selling price must be a valid number')
+    .nonnegative('Variant selling price cannot be negative'),
+
+  stock: z.coerce
+    .number()
+    .int('Variant stock must be a whole number')
+    .nonnegative('Variant stock cannot be negative')
+    .default(0),
+
+  isActive: z.boolean().optional().default(true)
+}).superRefine((variant, ctx) => {
+  if (variant.price > variant.mrp) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['price'],
+      message: 'Variant selling price cannot be higher than variant MRP'
+    })
+  }
+
+  const expectedPrice = Number(
+    (variant.mrp * (1 - variant.discountPercent / 100)).toFixed(2)
+  )
+
+  if (Math.abs(variant.price - expectedPrice) > 0.01) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['price'],
+      message: 'Variant selling price must match MRP after applying the discount'
+    })
+  }
+})
+
 export const productSchema = z.object({
   body: z
     .object({
@@ -401,6 +484,18 @@ export const productSchema = z.object({
       }),
 
       // ------------------------------------------------------
+      // PRODUCT SIZE VARIANTS
+      // Optional and defaulted to an empty array for compatibility
+      // with existing products that do not have selectable sizes.
+      // ------------------------------------------------------
+
+      variants: z
+        .array(productVariantSchema)
+        .max(50, 'A product can have a maximum of 50 size variants')
+        .optional()
+        .default([]),
+
+      // ------------------------------------------------------
       // PRODUCT IMAGES
       // ------------------------------------------------------
 
@@ -490,6 +585,24 @@ export const productSchema = z.object({
             'Selling price cannot be higher than MRP'
         })
       }
+
+      // Variant SKUs must be unique within the same product.
+      // Cross-product SKU uniqueness is checked in the products route.
+      const seenVariantSkus = new Set()
+
+      data.variants.forEach((variant, index) => {
+        const normalizedSku = variant.sku.trim().toUpperCase()
+
+        if (seenVariantSkus.has(normalizedSku)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['variants', index, 'sku'],
+            message: 'Each size variant must have a unique SKU'
+          })
+        }
+
+        seenVariantSkus.add(normalizedSku)
+      })
 
       // If a subcategory is supplied, ensure it belongs to the selected
       // current category. Subcategory remains optional in the Admin form.

@@ -4,7 +4,7 @@ import { sendEmail } from '../services/integrations.js'
 
 const router = Router()
 
-const CUSTOMER_CARE_EMAIL = 'customercare@xaaj.in'
+const CUSTOMER_CARE_EMAIL = 'customercare@woodistry.com'
 
 const isValidEmail = email =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -78,12 +78,12 @@ router.post(
     }
 
     // ----------------------------------------------------------
-    // EMAIL TO XAAJ CUSTOMER CARE
+    // EMAIL TO WOODISTRY CUSTOMER CARE
     // ----------------------------------------------------------
 
     await sendEmail({
       to: CUSTOMER_CARE_EMAIL,
-      subject: `XAAJ Contact Form — ${name}`,
+      subject: `Woodistry Contact Form — ${name}`,
       html: `
         <div style="
           margin:0;
@@ -112,7 +112,7 @@ router.post(
                 color:#b84d32;
                 font-weight:600;
               ">
-                XAAJ
+                WOODISTRY
               </div>
 
               <div style="
@@ -181,7 +181,7 @@ router.post(
                 font-size:12px;
                 color:#8a857d;
               ">
-                This message was submitted through the XAAJ website contact form.
+                This message was submitted through the WOODISTRY website contact form.
               </p>
 
             </div>
@@ -198,7 +198,7 @@ router.post(
     try {
       await sendEmail({
         to: email,
-        subject: 'XAAJ — We received your message',
+        subject: 'WOODISTRY — We received your message',
         html: `
           <div style="
             margin:0;
@@ -227,7 +227,7 @@ router.post(
                   color:#b84d32;
                   font-weight:600;
                 ">
-                  XAAJ
+                  WOODISTRY
                 </div>
 
                 <div style="
@@ -274,7 +274,7 @@ router.post(
                   color:#706d67;
                 ">
                   Hi ${escapeHtml(name)}, thank you for getting in touch
-                  with XAAJ. Our team has received your message and will
+                  with WOODISTRY. Our team has received your message and will
                   get back to you as soon as possible.
                 </p>
 
@@ -292,7 +292,7 @@ router.post(
                   color:#292824;
                 ">
                   With warmth,<br />
-                  Team XAAJ
+                  Team WOODISTRY
                 </p>
 
               </div>
@@ -305,7 +305,7 @@ router.post(
                 font-size:12px;
                 color:#8a857d;
               ">
-                customercare@xaaj.in · +91 9899446117
+                customercare@woodistry.com · +91 9899446117
               </div>
 
             </div>
@@ -324,7 +324,7 @@ router.post(
     return res.status(200).json({
       success: true,
       message:
-        'Thank you for contacting XAAJ. We have received your message and will get back to you soon.'
+        'Thank you for contacting Woodistry. We have received your message and will get back to you soon.'
     })
   })
 )

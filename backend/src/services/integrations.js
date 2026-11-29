@@ -33,7 +33,7 @@ if (cloudinaryConfigured) {
 
 export const uploadImage = async (
   file,
-  folder = 'xaaj'
+  folder = 'woodistry'
 ) => {
   if (!cloudinaryConfigured) {
     throw new Error(
@@ -221,7 +221,7 @@ export const sendEmail = async ({
 
   if (!mailer) {
     console.warn(
-      '[XAAJ] SMTP is not configured. Email was not sent.'
+      '[WOODISTRY] SMTP is not configured. Email was not sent.'
     )
 
     return null
@@ -264,7 +264,7 @@ export const sendEmail = async ({
   // Reply-To
   // ----------------------------------------------------------
   // Used by Contact Form so that when the
-  // XAAJ team clicks Reply, it goes directly
+  // WOODISTRY team clicks Reply, it goes directly
   // to the customer.
 
   if (replyTo) {
@@ -288,7 +288,7 @@ export const sendEmail = async ({
   // ----------------------------------------------------------
 
   console.log(
-    `[XAAJ] Email sent successfully to ${to}`
+    `[WOODISTRY] Email sent successfully to ${to}`
   )
 
   return result

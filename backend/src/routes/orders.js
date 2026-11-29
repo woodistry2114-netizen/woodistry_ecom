@@ -19,7 +19,7 @@ import {
 
 const router = Router()
 
-const CUSTOMER_CARE_EMAIL = 'customercare@xaaj.in'
+const CUSTOMER_CARE_EMAIL = 'customercare@woodistry.com'
 const CUSTOMER_CARE_PHONE = '+91 9899446117'
 
 // ============================================================
@@ -461,7 +461,7 @@ router.post(
     }
 
     // ========================================================
-    // CREATE XAAJ ORDER
+    // CREATE WOODISTRY ORDER
     // ========================================================
 
     const order = await Order.create({
@@ -771,7 +771,7 @@ router.post(
         // ----------------------------------------------------
         // VELOCITY FAILURE
         //
-        // XAAJ order remains created.
+        // WOODISTRY order remains created.
         // ----------------------------------------------------
 
         console.error(
@@ -920,7 +920,7 @@ router.patch(
     }
 
     // ========================================================
-    // CANCEL XAAJ ORDER
+    // CANCEL WOODISTRY ORDER
     // ========================================================
 
     order.status = 'cancelled'
@@ -946,7 +946,7 @@ router.patch(
           to: customerEmail,
 
           subject:
-            'XAAJ - Order Cancelled',
+            'WOODISTRY - Order Cancelled',
 
           html: `
             <div style="
@@ -966,7 +966,7 @@ router.patch(
               </p>
 
               <p>
-                Your XAAJ order has been
+                Your WOODISTRY order has been
                 successfully cancelled.
               </p>
 
@@ -998,7 +998,7 @@ router.patch(
 
               <p>
                 Thank you for shopping with
-                <strong>XAAJ</strong>.
+                <strong>WOODISTRY</strong>.
               </p>
 
             </div>
@@ -1215,7 +1215,7 @@ router.patch(
     // ========================================================
 
     let emailSubject =
-      'XAAJ - Order Status Updated'
+      'WOODISTRY - Order Status Updated'
 
     let emailTitle =
       'Your order status was updated'
@@ -1230,7 +1230,7 @@ router.patch(
     switch (status) {
       case 'pending':
         emailSubject =
-          'XAAJ - Order Pending'
+          'WOODISTRY - Order Pending'
 
         emailTitle =
           'Your order is pending'
@@ -1242,7 +1242,7 @@ router.patch(
 
       case 'confirmed':
         emailSubject =
-          'XAAJ - Order Confirmed'
+          'WOODISTRY - Order Confirmed'
 
         emailTitle =
           'Your order is confirmed! 🎉'
@@ -1254,7 +1254,7 @@ router.patch(
 
       case 'processing':
         emailSubject =
-          'XAAJ - Order Processing'
+          'WOODISTRY - Order Processing'
 
         emailTitle =
           'Your order is being processed'
@@ -1266,7 +1266,7 @@ router.patch(
 
       case 'packed':
         emailSubject =
-          'XAAJ - Order Packed'
+          'WOODISTRY - Order Packed'
 
         emailTitle =
           'Your order has been packed 📦'
@@ -1278,7 +1278,7 @@ router.patch(
 
       case 'shipped':
         emailSubject =
-          'XAAJ - Order Shipped'
+          'WOODISTRY - Order Shipped'
 
         emailTitle =
           'Your order is on the way 🚚'
@@ -1290,7 +1290,7 @@ router.patch(
 
       case 'out_for_delivery':
         emailSubject =
-          'XAAJ - Out for Delivery'
+          'WOODISTRY - Out for Delivery'
 
         emailTitle =
           'Your order is out for delivery 🛵'
@@ -1302,19 +1302,19 @@ router.patch(
 
       case 'delivered':
         emailSubject =
-          'XAAJ - Order Delivered'
+          'WOODISTRY - Order Delivered'
 
         emailTitle =
           'Your order has been delivered 🎉'
 
         emailMessage =
-          'Your XAAJ order has been successfully delivered.'
+          'Your WOODISTRY order has been successfully delivered.'
 
         break
 
       case 'cancelled':
         emailSubject =
-          'XAAJ - Order Cancelled'
+          'WOODISTRY - Order Cancelled'
 
         emailTitle =
           'Your order has been cancelled'
@@ -1453,7 +1453,7 @@ router.patch(
 
               <p style="margin-top:24px;">
                 Thank you for shopping with
-                <strong>XAAJ</strong>.
+                <strong>WOODISTRY</strong>.
               </p>
 
               ${
