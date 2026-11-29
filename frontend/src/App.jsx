@@ -9412,6 +9412,127 @@ const WOODISTRY_CSS = `@import url('https://fonts.googleapis.com/css2?family=DM+
 @media(max-width:1100px){.wood-space-section{grid-template-columns:minmax(170px,.72fr) minmax(0,2fr);gap:24px}.wood-space-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wood-space-card{height:clamp(190px,25vw,270px)}.wood-space-card-label{font-size:clamp(15px,1.8vw,20px)}}
 @media(max-width:780px){.wood-space-section{display:block;padding:36px 18px 44px}.wood-section-intro{margin-bottom:18px}.wood-space-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wood-space-card{height:auto;aspect-ratio: .88 / 1;min-height:160px;max-height:270px}.wood-space-card-label{left:10px;right:10px;bottom:11px;font-size:clamp(14px,3.7vw,18px);line-height:1.2;gap:6px}.wood-space-card-label svg{flex-basis:14px;width:14px;height:14px}}
 @media(max-width:360px){.wood-space-section{padding-left:12px;padding-right:12px}.wood-space-grid{gap:8px}.wood-space-card{min-height:150px}.wood-space-card-label{font-size:13px;left:8px;right:8px;bottom:9px}}
+
+/* Mobile Shop by Space layout tuned to the provided phone reference. */
+@media(max-width:780px){
+  .wood-space-section{
+    display:block!important;
+    width:100%!important;
+    min-width:0!important;
+    box-sizing:border-box!important;
+    padding:30px 18px 46px!important;
+    margin:0!important;
+  }
+  .wood-space-section .wood-section-intro{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    grid-template-rows:auto auto!important;
+    align-items:end!important;
+    column-gap:14px!important;
+    row-gap:10px!important;
+    width:100%!important;
+    min-width:0!important;
+    margin:0 0 22px!important;
+  }
+  .wood-space-section .wood-section-intro h2{
+    grid-column:1!important;
+    grid-row:1!important;
+    max-width:100%!important;
+    min-width:0!important;
+    margin:0!important;
+    font-size:clamp(30px,8vw,40px)!important;
+    line-height:1.08!important;
+    letter-spacing:-.045em!important;
+  }
+  .wood-space-section .wood-section-intro p{
+    grid-column:1!important;
+    grid-row:2!important;
+    max-width:100%!important;
+    min-width:0!important;
+    margin:0!important;
+    font-size:clamp(13px,3.8vw,16px)!important;
+    line-height:1.65!important;
+  }
+  .wood-space-section .wood-section-intro>a{
+    grid-column:2!important;
+    grid-row:1/3!important;
+    justify-self:end!important;
+    align-self:end!important;
+    display:inline-flex!important;
+    align-items:center!important;
+    gap:8px!important;
+    white-space:nowrap!important;
+    margin:0 0 3px!important;
+    font-size:clamp(12px,3.4vw,15px)!important;
+    line-height:1.2!important;
+  }
+  .wood-space-section .wood-space-grid{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:12px!important;
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    box-sizing:border-box!important;
+    margin:0!important;
+    padding:0!important;
+  }
+  .wood-space-section .wood-space-card{
+    display:block!important;
+    position:relative!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    height:auto!important;
+    aspect-ratio:.88/1!important;
+    min-height:0!important;
+    max-height:none!important;
+    box-sizing:border-box!important;
+    overflow:hidden!important;
+  }
+  .wood-space-section .wood-space-card-image,
+  .wood-space-section .wood-space-card .woodistry-image-shell{
+    position:absolute!important;
+    inset:0!important;
+    display:block!important;
+    width:100%!important;
+    height:100%!important;
+    min-width:0!important;
+    min-height:0!important;
+  }
+  .wood-space-section .wood-space-card .woodistry-image-content{
+    display:block!important;
+    width:100%!important;
+    height:100%!important;
+    object-fit:cover!important;
+    object-position:center!important;
+  }
+  .wood-space-section .wood-space-card-label{
+    left:12px!important;
+    right:12px!important;
+    bottom:12px!important;
+    gap:7px!important;
+    font-size:clamp(16px,4.7vw,21px)!important;
+    line-height:1.14!important;
+  }
+  .wood-space-section .wood-space-card-label-text{
+    min-width:0!important;
+    white-space:normal!important;
+    overflow-wrap:normal!important;
+    word-break:normal!important;
+  }
+  .wood-space-section .wood-space-card-label svg{
+    flex:0 0 15px!important;
+    width:15px!important;
+    height:15px!important;
+  }
+}
+@media(max-width:380px){
+  .wood-space-section{padding-left:14px!important;padding-right:14px!important}
+  .wood-space-section .wood-space-grid{gap:10px!important}
+  .wood-space-section .wood-space-card-label{left:9px!important;right:9px!important;bottom:10px!important;font-size:clamp(15px,4.6vw,18px)!important}
+}
+
 `;
 
 
