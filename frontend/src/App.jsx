@@ -15,6 +15,8 @@ import {
 import {
   ArrowRight,
   ChevronDown,
+  SlidersHorizontal,
+  ArrowUpDown,
   Heart,
   HandHeart,
   PackageCheck,
@@ -2716,18 +2718,80 @@ const WOODISTRY_SHOP_CARD_CSS = `
 }
 `
 
+const WOODISTRY_SHOP_CONTROLS_CSS = `
+.wood-shop-mobile-controls{display:none}
+.wood-shop-filter-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(25,22,18,.48);display:flex;align-items:flex-end}
+.wood-shop-filter-sheet{width:100%;max-height:min(82vh,720px);overflow:auto;background:#f8f6f1;color:#292823;border-radius:18px 18px 0 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.16)}
+.wood-shop-filter-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:1px solid #ded8ce}
+.wood-shop-filter-sheet-head h2{margin:0;font:400 27px/1.15 var(--wood-serif,Georgia,serif)}
+.wood-shop-filter-close{display:grid;place-items:center;width:38px;height:38px;border:1px solid #d9d2c7;border-radius:50%;background:transparent;color:inherit}
+.wood-shop-filter-options{display:grid;gap:0;padding:12px 0 20px}
+.wood-shop-filter-option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;border-bottom:1px solid #e5dfd6;font:400 15px/1.4 var(--wood-sans,Arial,sans-serif);cursor:pointer}
+.wood-shop-filter-option input{accent-color:#3b352d;width:18px;height:18px}
+.wood-shop-filter-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.wood-shop-filter-actions button{min-height:48px;padding:12px 14px;border:1px solid #332f28;background:transparent;color:#292823;font:500 13px/1.2 var(--wood-sans,Arial,sans-serif);letter-spacing:.04em}
+.wood-shop-filter-actions button:last-child{background:#292823;color:#fbf9f5}
+.wood-shop-mobile-sort{position:relative;min-width:0;flex:1}
+.wood-shop-mobile-sort-button{cursor:pointer}
+.wood-shop-mobile-sort-button svg:last-child{margin-left:auto;flex:0 0 auto}
+@media(max-width:600px){
+  .wood-shop-page .wood-shop-title .wood-shop-sort-label{display:none!important}
+  .wood-shop-mobile-controls{display:flex;align-items:stretch;gap:10px;margin:24px 0 18px}
+  .wood-shop-mobile-filter-button{display:flex;align-items:center;justify-content:center;gap:9px;flex:1;min-width:0;height:48px;border:1px solid #d8d1c6;background:#fbf9f5;color:#292823;font:500 13px/1 var(--wood-sans,Arial,sans-serif)}
+  .wood-shop-mobile-filter-button svg{width:16px;height:16px}
+  .wood-shop-page .wood-shop-filters{display:none!important}
+  .wood-shop-page .wood-shop-result-count{margin-top:18px!important}
+}
+`
+
 // SHOP PAGE
 // ============================================================
 
 function Shop() {
   const { products: liveProducts } = useStore()
+  const [catalogueTotal, setCatalogueTotal] = useState(null)
   const location = useLocation()
+
+  // Fetch the full catalogue count separately. StoreContext intentionally
+  // loads only the first 48 products for the product grid.
+  useEffect(() => {
+    let cancelled = false
+
+    productService.list({ page: 1, limit: 1 })
+      .then(result => {
+        const total =
+          result?.pagination?.total ??
+          result?.data?.pagination?.total ??
+          result?.data?.data?.pagination?.total ??
+          result?.meta?.total
+
+        if (!cancelled && total !== undefined && total !== null && Number.isFinite(Number(total))) {
+          setCatalogueTotal(Number(total))
+        }
+      })
+      .catch(error => {
+        console.error('Shop catalogue count load error:', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const navigate = useNavigate()
   const query = new URLSearchParams(location.search)
-  const [sort, setSort] = useState('featured')
   const category = query.get('category') || ''
+  const [sort, setSort] = useState('best-selling')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [sortOpen, setSortOpen] = useState(false)
+  const [draftCategory, setDraftCategory] = useState(category)
+  const [draftSort, setDraftSort] = useState(sort)
   const subcategory = query.get('subcategory') || ''
   const search = query.get('search') || ''
   const filter = query.get('filter') || ''
+
+  useEffect(() => {
+    setDraftCategory(category)
+  }, [category])
 
   const shopCategories = [
     { label: 'All Products', value: '' },
@@ -2885,6 +2949,7 @@ function Shop() {
   return (
     <>
       <style>{WOODISTRY_SHOP_CARD_CSS}</style>
+      <style>{WOODISTRY_SHOP_CONTROLS_CSS}</style>
       <Header />
       <main className="page wood-shop-page">
         <div className="wrap">
@@ -2916,6 +2981,24 @@ function Shop() {
             </label>
           </div>
 
+          <div className="wood-shop-mobile-controls" aria-label="Filter and sort products">
+            <button type="button" className="wood-shop-mobile-filter-button" onClick={() => { setDraftCategory(category); setFilterOpen(true) }}>
+              <SlidersHorizontal aria-hidden="true" />
+              <span>Filter</span>
+            </button>
+            <button
+              type="button"
+              className="wood-shop-mobile-filter-button wood-shop-mobile-sort-button"
+              onClick={() => { setDraftSort(sort); setSortOpen(true) }}
+              aria-haspopup="dialog"
+              aria-label={`Sort products. Current sort: ${sort === 'best-selling' ? 'Best selling' : sort === 'featured' ? 'Featured' : sort === 'relevant' ? 'Most relevant' : sort === 'low' ? 'Price, low to high' : sort === 'high' ? 'Price, high to low' : sort === 'date-desc' ? 'Newest' : sort === 'date-asc' ? 'Oldest' : sort === 'title-asc' ? 'Alphabetically, A to Z' : 'Alphabetically, Z to A'}`}
+            >
+              <ArrowUpDown aria-hidden="true" />
+              <span>{sort === 'best-selling' ? 'Best selling' : sort === 'featured' ? 'Featured' : sort === 'relevant' ? 'Most relevant' : sort === 'low' ? 'Price: Low to high' : sort === 'high' ? 'Price: High to low' : sort === 'date-desc' ? 'Newest' : sort === 'date-asc' ? 'Oldest' : sort === 'title-asc' ? 'A–Z' : 'Z–A'}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          </div>
+
           <nav className="filter-row wood-shop-filters" aria-label="Product categories">
             {shopCategories.map(item => {
               const active = item.value
@@ -2935,7 +3018,12 @@ function Shop() {
           </nav>
 
           <div className="wood-shop-result-count">
-            {list.length} {list.length === 1 ? 'product' : 'products'}
+            {(!category && !subcategory && !search && !filter && catalogueTotal !== null
+              ? catalogueTotal
+              : list.length)}
+            {(!category && !subcategory && !search && !filter && catalogueTotal !== null
+              ? catalogueTotal
+              : list.length) === 1 ? ' product' : ' products'}
             {subcategory ? ` in ${subcategory}` : category ? ` in ${category}` : ' in the collection'}
           </div>
 
@@ -2955,6 +3043,79 @@ function Shop() {
           </div>
         </div>
       </main>
+
+      {filterOpen && (
+        <div className="wood-shop-filter-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setFilterOpen(false) }}>
+          <section className="wood-shop-filter-sheet" role="dialog" aria-modal="true" aria-labelledby="wood-shop-filter-title">
+            <div className="wood-shop-filter-sheet-head">
+              <h2 id="wood-shop-filter-title">Filter products</h2>
+              <button type="button" className="wood-shop-filter-close" onClick={() => setFilterOpen(false)} aria-label="Close filters">
+                <X size={19} />
+              </button>
+            </div>
+            <div className="wood-shop-filter-options">
+              {shopCategories.map(item => (
+                <label className="wood-shop-filter-option" key={item.label}>
+                  <span>{item.label}</span>
+                  <input
+                    type="radio"
+                    name="wood-shop-category-filter"
+                    value={item.value}
+                    checked={draftCategory === item.value}
+                    onChange={() => setDraftCategory(item.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="wood-shop-filter-actions">
+              <button type="button" onClick={() => { setDraftCategory(''); const next = new URLSearchParams(location.search); next.delete('category'); next.delete('subcategory'); navigate(`/shop${next.toString() ? `?${next.toString()}` : ''}`); setFilterOpen(false) }}>Clear</button>
+              <button type="button" onClick={() => { const next = new URLSearchParams(location.search); if (draftCategory) next.set('category', draftCategory); else next.delete('category'); next.delete('subcategory'); navigate(`/shop${next.toString() ? `?${next.toString()}` : ''}`); setFilterOpen(false) }}>Apply filters</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {sortOpen && (
+        <div className="wood-shop-filter-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setSortOpen(false) }}>
+          <section className="wood-shop-filter-sheet" role="dialog" aria-modal="true" aria-labelledby="wood-shop-sort-title">
+            <div className="wood-shop-filter-sheet-head">
+              <h2 id="wood-shop-sort-title">Sort by</h2>
+              <button type="button" className="wood-shop-filter-close" onClick={() => setSortOpen(false)} aria-label="Close sorting options">
+                <X size={19} />
+              </button>
+            </div>
+            <div className="wood-shop-filter-options">
+              {[
+                { label: 'Best selling', value: 'best-selling' },
+                { label: 'Featured', value: 'featured' },
+                { label: 'Most relevant', value: 'relevant' },
+                { label: 'Price, low to high', value: 'low' },
+                { label: 'Price, high to low', value: 'high' },
+                { label: 'Newest', value: 'date-desc' },
+                { label: 'Oldest', value: 'date-asc' },
+                { label: 'Alphabetically, A–Z', value: 'title-asc' },
+                { label: 'Alphabetically, Z–A', value: 'title-desc' }
+              ].map(item => (
+                <label className="wood-shop-filter-option" key={item.value}>
+                  <span>{item.label}</span>
+                  <input
+                    type="radio"
+                    name="wood-shop-sort-option"
+                    value={item.value}
+                    checked={draftSort === item.value}
+                    onChange={() => setDraftSort(item.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="wood-shop-filter-actions">
+              <button type="button" onClick={() => { setDraftSort('featured'); setSort('featured'); setSortOpen(false) }}>Reset</button>
+              <button type="button" onClick={() => { setSort(draftSort); setSortOpen(false) }}>Apply sort</button>
+            </div>
+          </section>
+        </div>
+      )}
+
       <Newsletter />
       <Footer />
     </>
